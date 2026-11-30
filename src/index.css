@@ -75,3 +75,63 @@ canvas { display: block; touch-action: none; }
 .time-switcher .emoji { font-size: 22px; }
 .time-switcher button:hover { transform: translateY(-2px) rotate(-2deg); filter: none; }
 .time-switcher button.active { filter: none; transform: translateY(2px) scale(1.06); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.28), 0 0 18px rgba(255, 255, 255, 0.8); }
+
+.sky-panel {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+  border: 3px solid rgba(255, 255, 255, 0.7);
+  font-family: 'Chalkboard SE', 'Comic Sans MS', 'Comic Neue', 'Trebuchet MS', system-ui, sans-serif;
+  color: #fff;
+}
+.sky-row { display: flex; align-items: center; gap: 8px; }
+.sky-panel button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 3px solid #fff;
+  border-radius: 999px;
+  color: #fff;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.28);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+  filter: saturate(0.7) brightness(0.9);
+  background: linear-gradient(#9aa6c8, #6a76a0);
+}
+.sky-panel .emoji { font-size: 20px; }
+.sky-panel button:hover { transform: translateY(-2px) rotate(-2deg); filter: none; }
+.sky-panel button.active {
+  filter: none;
+  transform: translateY(2px) scale(1.05);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.28), 0 0 18px rgba(255, 255, 255, 0.8);
+}
+.sky-panel .orbit-btn { background: linear-gradient(#b48cff, #7a4fe0); }
+.sky-panel .wx[data-wx='rain'] { background: linear-gradient(#6ea8ff, #3a64c8); }
+.sky-panel .wx[data-wx='snow'] { background: linear-gradient(#a8e6ff, #5fb6e8); }
+.sky-panel .wx[data-wx='fog'] { background: linear-gradient(#c4c9d6, #868ea6); }
+.sky-panel .speed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+}
+.sky-panel .speed b { min-width: 3.2em; text-align: right; }
+.sky-panel input[type='range'] {
+  width: 110px;
+  accent-color: #ffd54a;
+  cursor: pointer;
+}
