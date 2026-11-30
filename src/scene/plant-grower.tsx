@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { PLANT_BOUNDS, isPlantable, useGarden, type Seed } from '../state/store'
+import { useTimeOfDay } from './sky-state'
+import { makeYoungOak } from './trees'
 
 // OWNER: Person B. Reads planted seeds from the store and grows each one,
 // plus the click-to-plant surface and placement preview used in plant mode.
@@ -104,7 +106,7 @@ function buildPlant(seed: Seed): Part[] {
         0.5, spin + (i / 5) * Math.PI * 2, i * 0.04)
     }
     add('bloom', blobGeo, '#ffe082', [0, h + 0.07, 0], [0.07, 0.07, 0.07])
-  } else if (seed.variant === 1) {
+  } else {
     // Bush
     const h = between(0.22, 0.32)
     add('stem', stemGeo, '#6b4a2b', [0, 0, 0], [0.04, h, 0.04])
@@ -121,25 +123,6 @@ function buildPlant(seed: Seed): Part[] {
         0, az, i * 0.1)
       add('bloom', blobGeo, '#fff8e1', [tip[0], tip[1] + size * 0.42, tip[2]], [0.07, 0.07, 0.07],
         0, 0, i * 0.04)
-    }
-  } else {
-    // Sapling
-    const h = between(0.75, 0.95)
-    add('stem', stemGeo, '#6b4a2b', [0, 0, 0], [0.05, h, 0.05])
-    for (let i = 0; i < 3; i++) {
-      const az = spin + i * GOLDEN
-      const tilt = between(0.6, 0.95)
-      const len = between(0.25, 0.38)
-      const base: Vec3 = [0, h * (0.5 + i * 0.15), 0]
-      const tip = along(base, tilt, az, len)
-      const size = between(0.24, 0.34)
-      add('branch', stemGeo, '#6b4a2b', base, [0.022, len, 0.022], tilt, az, i * 0.12)
-      add('leaf', blobGeo, '#5d9c3f', tip, [size, size, size], 0, az, i * 0.12)
-    }
-    add('leaf', blobGeo, '#6aa84f', [0, h + 0.05, 0], [0.4, 0.36, 0.4], 0, 0, 0.35)
-    for (let i = 0; i < 3; i++) {
-      add('bloom', blobGeo, '#f8bbd0', along([0, h + 0.05, 0], 0.9, spin + i * 2.1, 0.2),
-        [0.08, 0.08, 0.08], 0, 0, i * 0.05)
     }
   }
   return parts
@@ -215,11 +198,55 @@ function Plant({ seed }: { seed: Seed }) {
   )
 }
 
+// ---------- trees ----------
+
+const SAPLING_SCALE = 0.22
+const GROWN_SCALE = 0.85 // the limit: a little smaller than the old oaks
+const GROW_SECONDS = 60 // of orbit at 1x speed, from sapling to fully grown
+
+// Sprouts when planted, then grows only while the sun and moon are orbiting.
+function PlantedTree({ seed }: { seed: Seed }) {
+  const tree = useMemo(() => {
+    const oak = makeYoungOak(seed.id)
+    oak.rotation.y = (seed.id * 2.39996) % (Math.PI * 2)
+    oak.scale.setScalar(0.001)
+    return oak
+  }, [seed.id])
+  const sway = useRef<THREE.Group>(null)
+  const mound = useRef<THREE.Mesh>(null)
+  const age = useRef(0)
+  const growth = useRef(0)
+
+  useFrame(({ clock }, delta) => {
+    const dt = Math.min(delta, 0.1)
+    age.current += dt
+    const { playing, speed } = useTimeOfDay.getState()
+    if (playing) growth.current = Math.min(1, growth.current + (dt * speed) / GROW_SECONDS)
+
+    const sprout = easeOutCubic(clamp01(age.current / 2.5))
+    const g = growth.current
+    const size = SAPLING_SCALE + (GROWN_SCALE - SAPLING_SCALE) * g * g * (3 - 2 * g)
+    tree.scale.setScalar(Math.max(0.001, size * sprout))
+    mound.current?.scale.set(size * 0.7 * sprout, size * 0.12 * sprout, size * 0.7 * sprout)
+    if (sway.current) sway.current.rotation.z = Math.sin(clock.elapsedTime * 0.9 + seed.id) * 0.012
+  })
+
+  return (
+    <group position={seed.position}>
+      <mesh ref={mound} geometry={moundGeo} material={material('#5b4a32')} receiveShadow dispose={null} />
+      <group ref={sway}>
+        <primitive object={tree} />
+      </group>
+    </group>
+  )
+}
+
 // ---------- click-to-plant ----------
 
 // Invisible catcher plane (ground.tsx isn't ours) plus a ring showing where
 // the seed will go. Only mounted in plant mode.
 function Planter() {
+  const kind = useGarden((s) => s.plantKind)
   const ghost = useRef<THREE.Mesh>(null)
   const ghostMaterial = useRef<THREE.MeshBasicMaterial>(null)
 
@@ -234,14 +261,14 @@ function Planter() {
     if (!ghost.current || !ghostMaterial.current) return
     ghost.current.visible = true
     ghost.current.position.set(x, 0.06, z)
-    const ok = isPlantable(x, z, useGarden.getState().seeds)
+    const ok = isPlantable(x, z, useGarden.getState().seeds, kind)
     ghostMaterial.current.color.set(ok ? '#b6ff8a' : '#ff6b5e')
   }
 
   const plant = (e: ThreeEvent<MouseEvent>) => {
     if (e.delta >= 5) return // end of an orbit drag, not a click
     e.stopPropagation()
-    useGarden.getState().plantSeed([e.point.x, 0, e.point.z])
+    useGarden.getState().plantSeed([e.point.x, 0, e.point.z], kind)
     preview(e.point.x, e.point.z)
   }
 
@@ -261,7 +288,7 @@ function Planter() {
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
       <mesh ref={ghost} rotation={[-Math.PI / 2, 0, 0]} visible={false} userData={{ noOcclude: true }}>
-        <ringGeometry args={[0.2, 0.28, 32]} />
+        <ringGeometry args={kind === 'tree' ? [0.45, 0.56, 40] : [0.2, 0.28, 32]} />
         <meshBasicMaterial ref={ghostMaterial} transparent opacity={0.9} depthWrite={false} />
       </mesh>
     </group>
@@ -273,9 +300,9 @@ export function PlantGrower() {
   const plantMode = useGarden((s) => s.plantMode)
   return (
     <group>
-      {seeds.map((seed) => (
-        <Plant key={seed.id} seed={seed} />
-      ))}
+      {seeds.map((seed) =>
+        seed.variant === 2 ? <PlantedTree key={seed.id} seed={seed} /> : <Plant key={seed.id} seed={seed} />,
+      )}
       {plantMode && <Planter />}
     </group>
   )

@@ -115,57 +115,99 @@ function WindClock() {
 }
 
 // ---------- grass ----------
-const GRASS_COUNT = 26000
+// Tufts of pointed, creased blades: thick around the garden, thinner far away.
+const NEAR_RADIUS = 17
+const NEAR_TUFTS = 15000
+const FAR_TUFTS = 8000
 
-function makeBladeGeometry() {
-  // Unit-height tapered blade, base at y=0. Both windings so it is visible from any side,
-  // with up-facing normals so blades are evenly lit (no dark backsides).
-  const w = 0.09
-  const positions = new Float32Array([
-    -w / 2, 0, 0, w / 2, 0, 0, -w * 0.32, 0.5, 0, w * 0.32, 0.5, 0, 0, 1, 0,
-  ])
-  const normals = new Float32Array(Array.from({ length: 5 }, () => [0, 1, 0]).flat())
-  // base darker -> tip lighter
-  const colors = new Float32Array([0.55, 0.55, 0.55, 0.55, 0.55, 0.55, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 1.1, 1.1, 1.1])
+function makeTuftGeometry(blades: number) {
+  const rand = mulberry32(99)
+  const positions: number[] = []
+  const colors: number[] = []
+  const v = new THREE.Vector3()
+  for (let b = 0; b < blades; b++) {
+    const yaw = (b / blades) * Math.PI * 2 + rand() * 0.8
+    const height = 0.6 + rand() * 0.4
+    const lean = 0.15 + rand() * 0.45
+    const half = 0.016 + rand() * 0.01
+    const root = 0.02 + rand() * 0.07
+    // [across, up, outward], then spun around the tuft
+    const at = (across: number, up: number, out: number) => {
+      v.set(across, up, root + out).applyAxisAngle(UP, yaw)
+      return [v.x, v.y, v.z]
+    }
+    const left = at(-half, 0, 0)
+    const mid = at(0, 0, 0.012)
+    const right = at(half, 0, 0)
+    const tip = at(0, height, lean * height)
+    // The two halves are shaded differently, which draws a crisp midrib.
+    for (const [corners, shade] of [[[left, mid, tip], 0.72], [[mid, right, tip], 1.12]] as const) {
+      for (const order of [[0, 1, 2], [0, 2, 1]]) {
+        for (const k of order) {
+          positions.push(...corners[k])
+          const light = shade * (corners[k] === tip ? 1.45 : 0.45)
+          colors.push(light, light, light * 0.85)
+        }
+      }
+    }
+  }
   const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-  g.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
-  g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  g.setIndex([0, 1, 3, 0, 3, 2, 2, 3, 4, 0, 3, 1, 0, 2, 3, 2, 4, 3])
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  // up-facing normals so blades are evenly lit (no dark backsides)
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(positions.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
   return g
 }
 
-function Grass() {
+const UP = new THREE.Vector3(0, 1, 0)
+
+function GrassPatch({ count, blades, inner, outer, seed }: { count: number; blades: number; inner: number; outer: number; seed: number }) {
   const ref = useRef<THREE.InstancedMesh>(null!)
-  const geometry = useMemo(makeBladeGeometry, [])
-  const material = useMemo(() => windMaterial({ vertexColors: true, roughness: 0.85 }, 1.1), [])
+  const geometry = useMemo(() => makeTuftGeometry(blades), [blades])
+  const material = useMemo(() => windMaterial({ vertexColors: true, roughness: 0.8 }, 1.1), [])
 
   useLayoutEffect(() => {
     const mesh = ref.current
-    const rand = mulberry32(7)
-    const pts = scatter(GRASS_COUNT, rand, 0.05)
+    const rand = mulberry32(seed)
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const e = new THREE.Euler()
     const p = new THREE.Vector3()
     const s = new THREE.Vector3()
     const c = new THREE.Color()
-    pts.forEach(([x, z], i) => {
-      const h = 0.12 + rand() * 0.22
+    let placed = 0
+    for (let tries = 0; placed < count && tries < count * 4; tries++) {
+      // even coverage over the ring between the two radii
+      const r = Math.sqrt(inner * inner + rand() * (outer * outer - inner * inner))
+      const a = rand() * Math.PI * 2
+      const x = Math.cos(a) * r
+      const z = Math.sin(a) * r
+      if (blocked(x, z, 0.05)) continue
+      const h = 0.14 + rand() * rand() * 0.28
       p.set(x, groundY(x, z), z)
-      e.set((rand() - 0.5) * 0.25, rand() * Math.PI * 2, (rand() - 0.5) * 0.25)
+      e.set((rand() - 0.5) * 0.2, rand() * Math.PI * 2, (rand() - 0.5) * 0.2)
       q.setFromEuler(e)
-      s.set(0.8 + rand() * 0.6, h, 1)
-      mesh.setMatrixAt(i, m.compose(p, q, s))
-      c.setHSL(0.24 + rand() * 0.09, 0.5 + rand() * 0.2, 0.32 + rand() * 0.13)
-      mesh.setColorAt(i, c)
-    })
-    mesh.count = pts.length
+      s.set(h * 3.2, h, h * 3.2)
+      mesh.setMatrixAt(placed, m.compose(p, q, s))
+      c.setHSL(0.23 + rand() * 0.09, 0.55 + rand() * 0.25, 0.3 + rand() * 0.14)
+      mesh.setColorAt(placed, c)
+      placed++
+    }
+    mesh.count = placed
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-  }, [])
+  }, [count, inner, outer, seed])
 
-  return <instancedMesh ref={ref} args={[geometry, material, GRASS_COUNT]} receiveShadow frustumCulled={false} />
+  return <instancedMesh ref={ref} args={[geometry, material, count]} receiveShadow frustumCulled={false} />
+}
+
+function Grass() {
+  return (
+    <group>
+      <GrassPatch count={NEAR_TUFTS} blades={6} inner={0} outer={NEAR_RADIUS} seed={7} />
+      <GrassPatch count={FAR_TUFTS} blades={3} inner={NEAR_RADIUS} outer={EXTENT} seed={8} />
+    </group>
+  )
 }
 
 // ---------- flower head geometries (origin = top of stem, facing +y) ----------
@@ -353,6 +395,9 @@ const KINDS: FlowerKind[] = [
   },
 ]
 
+// Grass leads now: keep only a share of the flowers.
+const FLOWER_DENSITY = 0.3
+
 const FLOWER_WIND = 0.55
 
 function makeLeafGeometry() {
@@ -423,7 +468,7 @@ function FlowerBed({ kind, seed }: { kind: FlowerKind; seed: number }) {
       headRef.current.setMatrixAt(i, m)
       centerRef.current?.setMatrixAt(i, m)
       // open flowers near the middle become landing spots for butterflies
-      if (!kind.clump && kind.name !== 'forgetMeNot' && i % 5 === 0 && Math.hypot(x, z) < 13 && flowerSpots.length < 600) {
+      if (!kind.clump && kind.name !== 'forgetMeNot' && i % 2 === 0 && Math.hypot(x, z) < 13 && flowerSpots.length < 600) {
         flowerSpots.push(top.clone().setY(top.y + 0.02 * size))
       }
 
@@ -464,10 +509,12 @@ function FlowerBed({ kind, seed }: { kind: FlowerKind; seed: number }) {
   )
 }
 
+const SPARSE_KINDS = KINDS.map((k) => ({ ...k, count: Math.round(k.count * FLOWER_DENSITY) }))
+
 function Flowers() {
   return (
     <group>
-      {KINDS.map((kind, i) => (
+      {SPARSE_KINDS.map((kind, i) => (
         <FlowerBed key={kind.name} kind={kind} seed={101 + i * 977} />
       ))}
     </group>

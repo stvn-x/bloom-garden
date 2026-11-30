@@ -10,51 +10,56 @@ import { groundHeight } from './terrain'
 // Phase 2: swap for a Poly Haven grass texture set.
 
 function makeGrassTexture() {
-  const size = 256
+  const size = 1024
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
   const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#6f9a3c'
+  ctx.fillStyle = '#557f2b'
   ctx.fillRect(0, 0, size, size)
 
-  // Soft mottled patches
-  for (let i = 0; i < 220; i++) {
-    const x = Math.random() * size
-    const y = Math.random() * size
-    const r = 8 + Math.random() * 26
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r)
-    const light = Math.random() > 0.5
-    g.addColorStop(0, light ? 'rgba(150,190,80,0.35)' : 'rgba(40,80,30,0.3)')
-    g.addColorStop(1, 'rgba(0,0,0,0)')
-    ctx.fillStyle = g
-    // draw wrapped so the texture tiles seamlessly
+  // draw with wrapped copies so the texture tiles seamlessly
+  const wrapped = (x: number, y: number, reach: number, draw: (x: number, y: number) => void) => {
     for (const ox of [-size, 0, size]) {
       for (const oy of [-size, 0, size]) {
-        ctx.save()
-        ctx.translate(ox, oy)
-        ctx.fillRect(x - r, y - r, r * 2, r * 2)
-        ctx.restore()
+        const px = x + ox
+        const py = y + oy
+        if (px > -reach && px < size + reach && py > -reach && py < size + reach) draw(px, py)
       }
     }
   }
 
-  // Fine blade strokes
-  for (let i = 0; i < 2500; i++) {
-    const x = Math.random() * size
-    const y = Math.random() * size
-    const len = 3 + Math.random() * 5
-    ctx.strokeStyle = `hsla(${80 + Math.random() * 30}, 55%, ${28 + Math.random() * 28}%, 0.55)`
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    ctx.moveTo(x, y)
-    ctx.lineTo(x + (Math.random() - 0.5) * 3, y - len)
-    ctx.stroke()
+  // Soft light and dark patches underneath
+  for (let i = 0; i < 200; i++) {
+    const r = 30 + Math.random() * 100
+    const light = Math.random() > 0.5
+    wrapped(Math.random() * size, Math.random() * size, r, (x, y) => {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+      g.addColorStop(0, light ? 'rgba(150,190,80,0.3)' : 'rgba(30,65,20,0.32)')
+      g.addColorStop(1, 'rgba(0,0,0,0)')
+      ctx.fillStyle = g
+      ctx.fillRect(x - r, y - r, r * 2, r * 2)
+    })
+  }
+
+  // Thousands of crisp, pointed blades
+  for (let i = 0; i < 16000; i++) {
+    const len = 9 + Math.random() * 20
+    const lean = (Math.random() - 0.5) * 12
+    const half = 1 + Math.random() * 1.3
+    ctx.fillStyle = `hsl(${74 + Math.random() * 40}, ${45 + Math.random() * 30}%, ${16 + Math.random() * 42}%)`
+    wrapped(Math.random() * size, Math.random() * size, 32, (x, y) => {
+      ctx.beginPath()
+      ctx.moveTo(x - half, y)
+      ctx.lineTo(x + lean, y - len)
+      ctx.lineTo(x + half, y)
+      ctx.fill()
+    })
   }
 
   const tex = new THREE.CanvasTexture(canvas)
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping
   tex.repeat.set(96, 96)
-  tex.anisotropy = 8
+  tex.anisotropy = 16
   tex.colorSpace = THREE.SRGBColorSpace
   return tex
 }

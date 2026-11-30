@@ -15,7 +15,7 @@ const SCALE = 1.6
 const FUR = '#9a5a2e'
 const BELLY = '#ead6b4'
 
-const OAKS = TREE_SPECS.map((t, i) => ({ ...t, i })).filter((t) => t.kind === 'oak')
+const OAKS = TREE_SPECS.map((t, i) => ({ ...t, i })).filter((t) => t.kind === 'oak' && !t.backdrop)
 
 // acorns scattered under the oaks (static), on dry ground; oak says whose tree they're under
 const ACORNS: (THREE.Vector3 & { oak?: number })[] = (() => {
