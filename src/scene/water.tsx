@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { MeshReflectorMaterial } from '@react-three/drei'
@@ -6,6 +6,8 @@ import { useGarden } from '../state/store'
 import { Frogs } from './frogs'
 import { Insects } from './insects'
 import { KoiSchool, type Disturbance } from './koi'
+import { Pebbles } from './pebbles'
+import { onSplash } from './splash-bus'
 import { Lilies } from './lilies'
 import { FLAT_REACH, OUTER_REACHES, RIVER, distanceToRiver, riverGeometry, riverSpot } from './river'
 
@@ -38,6 +40,18 @@ export function Water() {
   const raycaster = useRef(new THREE.Raycaster())
   const geometry = useMemo(() => riverGeometry(INSET, FLAT_REACH), [])
   const outer = useMemo(() => OUTER_REACHES.map((reach) => riverGeometry(INSET, reach)), [])
+
+  // Thrown pebbles: rings spread from where they hit, and the koi scatter.
+  useEffect(
+    () =>
+      onSplash(({ x, z, strength, water }) => {
+        if (water !== 'river') return
+        if (strength < 0.35) spawn(x, z, 0, 0.45)
+        else [0, 0.14, 0.3].forEach((delay, i) => spawn(x, z, delay, strength * (1.1 - i * 0.25)))
+        disturbance.current = { x, z, id: disturbance.current.id + 1 }
+      }),
+    [],
+  )
 
   const spawn = (x: number, z: number, delay = 0, strength = 1) => {
     // Shrink near the edge so rings never spill onto the bank.
@@ -146,6 +160,7 @@ export function Water() {
       <Frogs splash={spawn} />
       <KoiSchool disturbance={disturbance} />
       <Insects />
+      <Pebbles />
 
       {Array.from({ length: POOL }, (_, i) => (
         <mesh

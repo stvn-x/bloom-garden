@@ -4,6 +4,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { RIVER, distanceToRiver, riverSpot } from './river'
 import { PADS, clearOfBridge, padHeight } from './lilies'
 import { skyState } from './sky-state'
+import { onSplash } from './splash-bus'
 
 // OWNER: Person B. Frogs that rest, hop between lily pads, bank and water,
 // and swim back to a pad. They sleep at night. Click one to startle it.
@@ -443,6 +444,23 @@ export function Frogs({ splash }: { splash: Splash }) {
     const dt = Math.min(delta, 1 / 30)
     frogs.current.forEach((frog, i) => updateFrog(frog, i, rigs[i], dt, clock.elapsedTime, splash))
   })
+
+  // A pebble landing close by sends a frog leaping.
+  useEffect(
+    () =>
+      onSplash(({ x, z, strength }) => {
+        frogs.current.forEach((frog, id) => {
+          if (Math.hypot(frog.x - x, frog.z - z) > 0.8 + strength * 1.2) return
+          if (!['sit', 'float', 'sleep'].includes(frog.mode)) return
+          const to = chooseTarget(frog.from)
+          if (to) {
+            startJump(frog, id, to, time.current)
+            frog.wait = 0.05
+          }
+        })
+      }),
+    [],
+  )
 
   const startle = (id: number) => (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation()

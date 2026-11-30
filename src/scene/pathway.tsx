@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
-import { blockedByFurniture } from './furniture'
+import { BENCHES, blockedByFurniture } from './furniture'
 import { PATH_RUNS, PATH_WIDTH, distanceToPath } from './path'
 import { BRIDGES, bridgeFrame, distanceToRiver } from './river'
 import { skyState } from './sky-state'
@@ -77,6 +77,12 @@ function ribbon(points: THREE.Vector3[], y: number) {
 function clearForLamp(x: number, z: number) {
   if (distanceToRiver(x, z) < 0.7 || distanceToPath(x, z) < 0.68) return false
   if (blockedByFurniture(x, z, 0.3)) return false
+  // don't stand in front of a bench and spoil the view
+  const inView = BENCHES.some(([bx, bz, fx, fz]) => {
+    const front = (x - bx) * fx + (z - bz) * fz
+    return front > 0 && front < 2.6 && Math.abs((x - bx) * fz - (z - bz) * fx) < 1.4
+  })
+  if (inView) return false
   if (Math.hypot(x - 3, z + 1) < 2.3 || Math.hypot(x - 5.5, z - 2.5) < 0.8) return false
   return TREE_SPECS.every((t) => Math.hypot(x - t.x, z - t.z) > 0.4 + 0.35 * t.scale)
 }
@@ -110,6 +116,9 @@ function placeLamps() {
   return lamps
 }
 
+/** Every lamp post, as [x, z]. */
+export const LAMPS = placeLamps()
+
 function glowTexture() {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 64
@@ -136,7 +145,7 @@ function lampAmount() {
 const LAMP_HEIGHT = 1.28
 
 function Lamps() {
-  const lamps = useMemo(placeLamps, [])
+  const lamps = LAMPS
   const refs = useRef<(THREE.InstancedMesh | null)[]>([])
   const glass = useRef<THREE.MeshStandardMaterial>(null)
   const halo = useRef<THREE.Points>(null)

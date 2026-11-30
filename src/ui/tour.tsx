@@ -17,6 +17,12 @@ const STEPS: Step[] = [
     highlight: '.hud',
   },
   {
+    icon: '🚶',
+    title: 'Walk the garden',
+    text: 'Press Walk (V) and click the scene to explore on foot. WASD to move, Shift to run, Space to jump, and E to sit on a bench. Press F by a pebble on the bank to pick it up, then hold F and let go to throw it. A fast, flat throw skips across the river.',
+    highlight: '.hud',
+  },
+  {
     icon: '🪐',
     title: 'Watch trees grow',
     text: 'Press Orbit to move the sun and moon. Trees you planted grow while it plays. The slider changes the speed.',
