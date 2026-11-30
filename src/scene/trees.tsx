@@ -11,7 +11,9 @@ import { groundY, mulberry32 } from './nature'
 // so each tree is two draw calls. Textures are drawn in code, so nothing can fail to load.
 // Branches also expose "perches" (world positions on top of a branch) for birds and the owl.
 
-export type TreeSpec = { x: number; z: number; scale: number; kind: 'oak' | 'pine'; hue?: string }
+// `backdrop` trees are the woodland around the garden: lighter to draw, and the
+// birds and squirrels don't live in them.
+export type TreeSpec = { x: number; z: number; scale: number; kind: 'oak' | 'pine'; hue?: string; backdrop?: boolean }
 
 export const TREE_SPECS: TreeSpec[] = [
   { x: -8, z: -5, scale: 1.3, kind: 'oak' },
@@ -19,7 +21,20 @@ export const TREE_SPECS: TreeSpec[] = [
   { x: -6, z: 8, scale: 1.0, kind: 'pine' },
   { x: 9, z: 5, scale: 1.2, kind: 'oak' },
   { x: 0, z: -9, scale: 1.4, kind: 'oak', hue: '#4f8a3a' },
+  // woodland ring; kept sparse and distant on the side the camera starts from
+  ...backdrop([
+    [-13, -9, 1.1, 'oak'], [-5, -14, 1.0, 'pine'], [-11, -15, 1.2, 'pine'], [-16, -1, 1.15, 'oak'],
+    [-14, 4, 0.9, 'pine'], [14, -2, 1.0, 'pine'], [15, 5, 1.1, 'oak'], [-1, -16, 1.2, 'oak'],
+    [-3, 16, 1.0, 'oak'], [14, -8, 0.95, 'oak'],
+    [-23, -8, 1.4, 'pine'], [-19, -19, 1.5, 'oak'], [-8, -24, 1.3, 'pine'], [6, -25, 1.4, 'oak'],
+    [23, -11, 1.3, 'pine'], [25, 3, 1.5, 'oak'], [21, 17, 1.2, 'pine'], [3, 27, 1.3, 'pine'],
+    [-12, 23, 1.4, 'oak'], [-25, 6, 1.3, 'oak'],
+  ]),
 ]
+
+function backdrop(list: [number, number, number, TreeSpec['kind']][]): TreeSpec[] {
+  return list.map(([x, z, scale, kind]) => ({ x, z, scale, kind, backdrop: true }))
+}
 
 export type Perch = {
   pos: THREE.Vector3 // world position on top of the branch
@@ -265,7 +280,7 @@ function scatterCards(
 
 // ---------- oak ----------
 
-function buildOak(rand: () => number, hue: string) {
+function buildOak(rand: () => number, hue: string, light: boolean) {
   const a = getAssets()
   const H = 2.2 + rand() * 0.4
   const trunk = makeTrunk(rand, H, 0.15, 0.3, 0.12)
@@ -308,10 +323,10 @@ function buildOak(rand: () => number, hue: string) {
 
   const canopyCenter = clusters.reduce((s, c) => s.add(c), new THREE.Vector3()).divideScalar(clusters.length)
   canopyCenter.y -= 0.4
-  const per = 20
+  const per = light ? 8 : 20
   const cards = new THREE.InstancedMesh(a.card, a.leafMat, clusters.length * per)
   const tint = new THREE.Color(hue).offsetHSL(0, -0.05, 0.42)
-  cards.count = scatterCards(cards, 0, clusters, per, 0.42, canopyCenter, rand, tint, [0.4, 0.62])
+  cards.count = scatterCards(cards, 0, clusters, per, 0.42, canopyCenter, rand, tint, light ? [0.65, 0.95] : [0.4, 0.62])
   cards.castShadow = cards.receiveShadow = true
 
   return { parts: [woodMesh, cards], perches }
@@ -319,7 +334,7 @@ function buildOak(rand: () => number, hue: string) {
 
 // ---------- pine ----------
 
-function buildPine(rand: () => number) {
+function buildPine(rand: () => number, light: boolean) {
   const a = getAssets()
   const H = 4.6 + rand() * 0.6
   const trunk = makeTrunk(rand, H, 0.06, 0.24, 0.04)
@@ -343,14 +358,14 @@ function buildPine(rand: () => number) {
       const r0 = 0.045 * (1 - t) + 0.014
       wood.push(branchSegment(start, dir, len, r0, 0.008))
       if (k >= 1 && k <= 5) addPerches(perches, start, dir, len, r0, 0.008, 1, rand)
-      const m = Math.round(len * 13) + 3
+      const m = Math.round(len * (light ? 6 : 13)) + (light ? 2 : 3)
       for (let j = 0; j < m; j++) {
         const s = 0.12 + (j / m) * 0.9
         const pos = start.clone().addScaledVector(dir, len * s)
         pos.x += (rand() - 0.5) * 0.18
         pos.z += (rand() - 0.5) * 0.18
         pos.y += (rand() - 0.5) * 0.08 - s * 0.05
-        sprigs.push({ pos, dir, size: (0.38 + rand() * 0.2) * (1 - s * 0.25) })
+        sprigs.push({ pos, dir, size: (0.38 + rand() * 0.2) * (1 - s * 0.25) * (light ? 1.45 : 1) })
       }
     }
   }
@@ -394,7 +409,10 @@ export function getTree(index: number): Built {
   if (hit) return hit
   const spec = TREE_SPECS[index]
   const rand = mulberry32(Math.round(spec.x * 131 + spec.z * 977) + 17)
-  const { parts, perches } = spec.kind === 'pine' ? buildPine(rand) : buildOak(rand, spec.hue ?? '#3f7a35')
+  const light = !!spec.backdrop
+  const { parts, perches } = spec.kind === 'pine' ? buildPine(rand, light) : buildOak(rand, spec.hue ?? '#3f7a35', light)
+  // beyond the sun's shadow area there is nothing to gain from casting shadows
+  if (Math.hypot(spec.x, spec.z) > 18) parts.forEach((p) => (p.castShadow = p.receiveShadow = false))
   const group = new THREE.Group()
   const base = new THREE.Vector3(spec.x, groundY(spec.x, spec.z), spec.z)
   group.position.copy(base)
@@ -402,7 +420,7 @@ export function getTree(index: number): Built {
   group.add(...parts)
   const result: Built = {
     group,
-    perches: perches.map((p) => ({
+    perches: (light ? [] : perches).map((p) => ({
       pos: p.pos.clone().multiplyScalar(spec.scale).add(base),
       yaw: p.yaw,
       radius: p.radius * spec.scale,

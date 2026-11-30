@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { distanceToRiver } from '../scene/river'
+import { TREE_SPECS } from '../scene/trees'
 
 // OWNER: Person B. Shared, minimal UI state. Keep it small.
 
@@ -13,7 +14,7 @@ const MIN_PLANT_SPACING = 0.6
 const OBSTACLES: [number, number, number][] = [
   [FOUNTAIN.x, FOUNTAIN.z, 2.2],
   // trees
-  [-8, -5, 1], [7, -7, 1], [-6, 8, 1], [9, 5, 1], [0, -9, 1],
+  ...TREE_SPECS.map((t): [number, number, number] => [t.x, t.z, t.scale]),
   // rocks
   [5.5, 2.5, 0.7],
 ]

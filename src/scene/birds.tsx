@@ -86,9 +86,11 @@ function freePerch(perches: Perch[], avoid: number, exclude: Perch) {
   return avoid
 }
 
+const HOME_TREES = TREE_SPECS.filter((t) => !t.backdrop)
+
 function groundSpot(out: THREE.Vector3) {
   for (let k = 0; k < 20; k++) {
-    const t = TREE_SPECS[Math.floor(Math.random() * TREE_SPECS.length)]
+    const t = HOME_TREES[Math.floor(Math.random() * HOME_TREES.length)]
     const a = Math.random() * Math.PI * 2
     const r = 1.5 + Math.random() * 2.5
     const x = t.x + Math.cos(a) * r
