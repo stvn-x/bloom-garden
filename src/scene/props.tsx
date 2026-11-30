@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import { BRIDGE_INDEX, RIVER, nearestIndex, riverSpot } from './river'
+import { BRIDGES, bridgeFrame, nearestIndex, riverSpot } from './river'
+import { Pathway } from './pathway'
 import { Trees } from './trees'
 
 // OWNER: Person A. Static props: trees, bridge, fountain base.
@@ -10,16 +11,15 @@ import { Trees } from './trees'
 const FOUNTAIN: [number, number, number] = [3, 0, -1]
 
 // Arched footbridge across the river, square to the flow at the crossing point.
-function Bridge() {
+function Bridge({ index }: { index: number }) {
   const { center, angle, length } = useMemo(() => {
-    const p = RIVER[BRIDGE_INDEX]
-    const shift = (p.left - p.right) / 2
+    const frame = bridgeFrame(index)
     return {
-      center: [p.x + p.nx * shift, 0, p.z + p.nz * shift] as [number, number, number],
-      angle: Math.atan2(-p.nz, p.nx), // turns local x to point across the river
-      length: p.left + p.right + 1.8, // reaches past both banks
+      center: [frame.x, 0, frame.z] as [number, number, number],
+      angle: frame.angle, // turns local x to point across the river
+      length: frame.length,
     }
-  }, [])
+  }, [index])
 
   const rise = 0.7
   const deckY = (t: number) => 0.1 + Math.sin(t * Math.PI) * rise
@@ -108,7 +108,10 @@ export function Props() {
       {/* natural oaks + pines with branches and perches (see trees.tsx) */}
       <Trees />
 
-      <Bridge />
+      {BRIDGES.map((index) => (
+        <Bridge key={index} index={index} />
+      ))}
+      <Pathway />
       <FountainBase />
 
       <Rock position={[5.5, 0.2, 2.5]} scale={1} />

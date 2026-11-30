@@ -7,8 +7,9 @@ type Step = { icon: string; title: string; text: string; highlight?: string }
 
 const STEPS: Step[] = [
   { icon: '🌸', title: 'Welcome to Bloom Garden', text: 'Drag to look around and scroll to zoom. Here is what you can play with.' },
-  { icon: '💧', title: 'Make ripples', text: 'Click anywhere on the river to send rings across the water.' },
+  { icon: '💧', title: 'Make ripples', text: 'Click the river to send rings across the water. Koi nearby will dart away.' },
   { icon: '⛲', title: 'The fountain', text: 'Hover over the fountain to strengthen the spray. Click it for a big burst.' },
+  { icon: '🏮', title: 'The garden path', text: 'Follow the stone path round the garden and over three bridges. Its lamps light at dusk and stay on all night.' },
   {
     icon: '🌳',
     title: 'Plant seeds and trees',

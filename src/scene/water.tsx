@@ -4,11 +4,13 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { MeshReflectorMaterial } from '@react-three/drei'
 import { useGarden } from '../state/store'
 import { Frogs } from './frogs'
+import { Insects } from './insects'
+import { KoiSchool, type Disturbance } from './koi'
 import { Lilies } from './lilies'
 import { FLAT_REACH, OUTER_REACHES, RIVER, distanceToRiver, riverGeometry, riverSpot } from './river'
 
 // OWNER: Person B. River surface + click ripple.
-// Mounts the water lilies and frogs too, so scene.tsx stays untouched.
+// Mounts the water lilies, frogs, koi and insects too, so scene.tsx stays untouched.
 
 // Stretch of river near the garden where drops land on their own.
 const NEAR = RIVER.flatMap((p, i) => (Math.hypot(p.x, p.z) < 13 ? [i] : []))
@@ -32,6 +34,7 @@ export function Water() {
   const time = useRef(0)
   const lastBurst = useRef(-1)
   const nextDrop = useRef(3)
+  const disturbance = useRef<Disturbance>({ x: 0, z: 0, id: 0 }) // last click, for the koi
   const raycaster = useRef(new THREE.Raycaster())
   const geometry = useMemo(() => riverGeometry(INSET, FLAT_REACH), [])
   const outer = useMemo(() => OUTER_REACHES.map((reach) => riverGeometry(INSET, reach)), [])
@@ -89,6 +92,7 @@ export function Water() {
     if (e.button !== 0 || isOccluded(e)) return
     if (time.current - lastBurst.current < 0.12) return
     lastBurst.current = time.current
+    disturbance.current = { x: e.point.x, z: e.point.z, id: disturbance.current.id + 1 }
     for (let i = 0; i < 3; i++) spawn(e.point.x, e.point.z, i * 0.18, 1 - i * 0.2)
   }
 
@@ -140,6 +144,8 @@ export function Water() {
 
       <Lilies />
       <Frogs splash={spawn} />
+      <KoiSchool disturbance={disturbance} />
+      <Insects />
 
       {Array.from({ length: POOL }, (_, i) => (
         <mesh

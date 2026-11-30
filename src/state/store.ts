@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { distanceToRiver } from '../scene/river'
+import { distanceToPath } from '../scene/path'
 import { TREE_SPECS } from '../scene/trees'
 
 // OWNER: Person B. Shared, minimal UI state. Keep it small.
@@ -35,6 +36,7 @@ export function isPlantable(x: number, z: number, seeds: Seed[], kind: PlantKind
   if (distanceToRiver(x, z) < 0.8) return false // water and muddy bank
   const tree = kind === 'tree'
   const room = tree ? 0.8 : 0 // a tree needs space to grow into
+  if (distanceToPath(x, z) < 0.75 + room * 0.6) return false // keep the path walkable
   if (OBSTACLES.some(([ox, oz, r]) => Math.hypot(x - ox, z - oz) <= r + room)) return false
   return seeds.every((s) => {
     const gap = tree && s.variant === TREE_VARIANT ? MIN_TREE_SPACING : MIN_PLANT_SPACING

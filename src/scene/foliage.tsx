@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { flowerSpots, groundY, mulberry32 } from './nature'
 import { TREE_SPECS } from './trees'
 import { distanceToRiver } from './river'
+import { distanceToPath } from './path'
 
 // OWNER: Person C (ambient life). Wind-blown grass, wildflower meadows and toadstools
 // across the whole 60x60 world. Everything is instanced (a handful of draw calls) and the
@@ -31,6 +32,7 @@ function blocked(x: number, z: number, pad: number) {
     const dz = z - bz
     if (dx * dx + dz * dz < (r + pad) * (r + pad)) return true
   }
+  if (distanceToPath(x, z) < pad + 0.6) return true // the stone path stays clear
   // keep out of Person B's river (and a little off its banks)
   return distanceToRiver(x, z) < pad + 0.25
 }
