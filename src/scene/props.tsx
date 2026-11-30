@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import { BRIDGE_INDEX, RIVER, nearestIndex, riverSpot } from './river'
 
-// OWNER: Person A. Static props: trees, bridge, lotus, fountain base.
+// OWNER: Person A. Static props: trees, bridge, fountain base.
 // Built from primitives so nothing can fail to load. Swap in CC0 GLTFs (Quaternius/Kenney)
 // later via useGLTF, keeping these as the fallback.
 
@@ -87,23 +87,6 @@ function Bridge() {
   )
 }
 
-function Lotus({ position, scale = 1, flower = false }: { position: [number, number, number]; scale?: number; flower?: boolean }) {
-  return (
-    <group position={position} scale={scale}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} castShadow receiveShadow>
-        <circleGeometry args={[0.42, 20]} />
-        <meshStandardMaterial color="#3f8f3a" roughness={0.6} side={2} />
-      </mesh>
-      {flower && (
-        <mesh position={[0, 0.1, 0]} castShadow>
-          <coneGeometry args={[0.14, 0.22, 8]} />
-          <meshStandardMaterial color="#f4a6c8" roughness={0.5} />
-        </mesh>
-      )}
-    </group>
-  )
-}
-
 function FountainBase() {
   return (
     <group position={FOUNTAIN}>
@@ -137,10 +120,6 @@ function Rock({ position, scale = 1 }: { position: [number, number, number]; sca
 }
 
 // [near x, near z, position across the river (-1..1 is water), scale]
-const LOTUS: [number, number, number, number][] = [
-  [-2.5, 7.5, 0.4, 1], [-1.2, 5.5, -0.5, 0.8], [-2.8, 1.2, 0.45, 1.1],
-  [-3, -1.5, -0.4, 0.7], [0.5, -5, 0.3, 0.9], [-9, 11.8, -0.3, 1],
-]
 const BANK_ROCKS: [number, number, number, number][] = [
   [-1.5, 6.5, 1.3, 0.8], [-3, 1, -1.35, 0.6], [-2, -3.5, 1.3, 0.7], [-7, 11, -1.3, 0.9],
 ]
@@ -155,11 +134,6 @@ export function Props() {
       <Tree position={[0, 0, -9]} scale={1.4} hue="#4a8a3a" />
 
       <Bridge />
-      {LOTUS.map(([x, z, across, scale], i) => {
-        const [lx, lz] = riverSpot(nearestIndex(x, z), across)
-        return <Lotus key={i} position={[lx, 0.06, lz]} scale={scale} flower={i % 2 === 0} />
-      })}
-
       <FountainBase />
 
       <Rock position={[5.5, 0.2, 2.5]} scale={1} />

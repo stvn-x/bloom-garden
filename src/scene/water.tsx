@@ -3,10 +3,12 @@ import * as THREE from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { MeshReflectorMaterial } from '@react-three/drei'
 import { useGarden } from '../state/store'
+import { Frogs } from './frogs'
+import { Lilies } from './lilies'
 import { RIVER, distanceToRiver, riverGeometry, riverSpot } from './river'
 
 // OWNER: Person B. River surface + click ripple.
-// Lotus + bridge sit above this (Person A's props).
+// Mounts the water lilies and frogs too, so scene.tsx stays untouched.
 
 // Stretch of river near the garden where drops land on their own.
 const NEAR = RIVER.flatMap((p, i) => (Math.hypot(p.x, p.z) < 13 ? [i] : []))
@@ -127,6 +129,9 @@ export function Water() {
           />
         )}
       </mesh>
+
+      <Lilies />
+      <Frogs splash={spawn} />
 
       {Array.from({ length: POOL }, (_, i) => (
         <mesh
