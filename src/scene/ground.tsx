@@ -2,12 +2,12 @@ import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { skyState } from './sky-state'
+import { riverGeometry } from './river'
+import { groundHeight } from './terrain'
 
 // OWNER: Person A. Terrain.
 // Procedural tiled grass texture (no asset download -> can never fail to load).
 // Phase 2: swap for a Poly Haven grass texture set.
-
-const POND: [number, number, number] = [-2, 0, 4]
 
 function makeGrassTexture() {
   const size = 256
@@ -59,20 +59,14 @@ function makeGrassTexture() {
   return tex
 }
 
-// The world is a small planet: flat inside FLAT_RADIUS (everything is placed there), then it
-// curves away like the Earth so the horizon dips and the garden reads as rounded.
 const SIZE = 260
-const FLAT_RADIUS = 14
-const PLANET_RADIUS = 50
 
 function makeCurvedGround() {
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, 220, 220)
   geo.rotateX(-Math.PI / 2)
   const pos = geo.attributes.position
   for (let i = 0; i < pos.count; i++) {
-    const d = Math.hypot(pos.getX(i), pos.getZ(i))
-    const over = Math.max(0, d - FLAT_RADIUS)
-    pos.setY(i, -(over * over) / (2 * PLANET_RADIUS))
+    pos.setY(i, groundHeight(pos.getX(i), pos.getZ(i)))
   }
   geo.computeVertexNormals()
   return geo
@@ -84,22 +78,8 @@ export function Ground() {
   const grass = useRef<THREE.MeshStandardMaterial>(null)
   const snowMat = useRef<THREE.MeshStandardMaterial>(null)
   const snowMesh = useRef<THREE.Mesh>(null)
-
-  // Snow cover: same curved surface, just above the grass, with a hole for the pond.
-  const onSnowCompile = useMemo(
-    () => (shader: THREE.WebGLProgramParametersWithUniforms) => {
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;')
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;')
-        .replace(
-          '#include <clipping_planes_fragment>',
-          `#include <clipping_planes_fragment>\nif (length(vWorldPos.xz - vec2(${POND[0].toFixed(1)}, ${POND[2].toFixed(1)})) < 3.6) discard;`,
-        )
-    },
-    [],
-  )
+  const bank = useMemo(() => riverGeometry(0.55), [])
+  const bed = useMemo(() => riverGeometry(0), [])
 
   useFrame(() => {
     const wet = skyState.rain
@@ -121,7 +101,7 @@ export function Ground() {
       <mesh geometry={geometry} receiveShadow>
         <meshStandardMaterial ref={grass} map={map} roughness={1} metalness={0} />
       </mesh>
-      <mesh ref={snowMesh} geometry={geometry} position={[0, 0.03, 0]} receiveShadow visible={false}>
+      <mesh ref={snowMesh} geometry={geometry} position={[0, 0.005, 0]} receiveShadow visible={false}>
         <meshStandardMaterial
           ref={snowMat}
           color="#ffffff"
@@ -129,17 +109,14 @@ export function Ground() {
           transparent
           opacity={0}
           depthWrite={false}
-          onBeforeCompile={onSnowCompile}
         />
       </mesh>
 
-      {/* Pond bank: muddy ring + dark bed under the water plane (Person B's water sits above) */}
-      <mesh position={[POND[0], 0.004, POND[2]]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <circleGeometry args={[3.5, 48]} />
+      {/* River bank: muddy strip + dark bed under the water surface */}
+      <mesh geometry={bank} position={[0, 0.008, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <meshStandardMaterial color="#5b4a32" roughness={1} />
       </mesh>
-      <mesh position={[POND[0], 0.008, POND[2]]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <circleGeometry args={[3, 48]} />
+      <mesh geometry={bed} position={[0, 0.016, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <meshStandardMaterial color="#2c3b2a" roughness={0.9} />
       </mesh>
     </group>
