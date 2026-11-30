@@ -10,12 +10,12 @@ import {
   makeSunDiscTexture,
   makeSunRaysTexture,
 } from './sky-state'
+import { NightSky } from './night-sky'
 
 // OWNER: Person A. Sky decor: sun disc + halo + rays, moon, clean clouds, light shafts, stars.
 // Everything reads the shared time-of-day state, so it all changes together.
 
 const CLOUD_COUNT = 14
-const STAR_COUNT = 180
 const SUN_DISTANCE = 90
 
 const smooth = THREE.MathUtils.smoothstep
@@ -43,8 +43,9 @@ function Clouds() {
       c.a += c.speed * Math.min(dt, 0.1)
       sp.position.set(Math.cos(c.a) * c.r, c.y, Math.sin(c.a) * c.r)
       const m = sp.material as THREE.SpriteMaterial
-      m.color.copy(skyState.cloud)
-      m.opacity = c.op
+      const o = skyState.overcast
+      m.color.copy(skyState.cloud).lerp(skyState.grey, o * 0.75).multiplyScalar(1 - 0.3 * o)
+      m.opacity = Math.min(1, c.op + o * 0.15)
     })
   })
 
@@ -72,7 +73,7 @@ function Sun() {
   useFrame((_, dt) => {
     const g = group.current
     if (!g) return
-    const vis = smooth(skyState.elev, -4, 1.5) // fade out as it dips below the horizon
+    const vis = smooth(skyState.elev, -4, 1.5) * (1 - skyState.overcast) // fades below the horizon and behind weather
     g.visible = vis > 0.001
     g.position.copy(skyState.sunDir).multiplyScalar(SUN_DISTANCE)
     const low = skyState.low
@@ -127,7 +128,7 @@ function Moon() {
   useFrame(() => {
     const g = group.current
     if (!g) return
-    const vis = smooth(-skyState.elev, -4, 6)
+    const vis = smooth(-skyState.elev, -4, 6) * (1 - skyState.overcast)
     g.visible = vis > 0.001
     g.position.copy(skyState.moonDir).multiplyScalar(SUN_DISTANCE)
     if (moonRef.current) (moonRef.current.material as THREE.SpriteMaterial).opacity = vis
@@ -174,7 +175,7 @@ function Beams() {
     const g = group.current
     if (!g) return
     // shafts fade out as the sun gets low (they'd otherwise lie almost flat) and at night
-    const elevFade = THREE.MathUtils.clamp((skyState.sunDir.y - 0.08) / 0.45, 0, 1)
+    const elevFade = THREE.MathUtils.clamp((skyState.sunDir.y - 0.08) / 0.45, 0, 1) * (1 - skyState.overcast)
     g.visible = elevFade > 0.001
     if (!g.visible) return
     q.setFromUnitVectors(up, skyState.sunDir)
@@ -220,50 +221,6 @@ function Beams() {
   )
 }
 
-function Stars() {
-  const tex = useMemo(makeGlowTexture, [])
-  const matRef = useRef<THREE.PointsMaterial>(null)
-  const positions = useMemo(() => {
-    const a = new Float32Array(STAR_COUNT * 3)
-    for (let i = 0; i < STAR_COUNT; i++) {
-      const az = Math.random() * Math.PI * 2
-      const el = THREE.MathUtils.degToRad(10 + Math.random() * 75)
-      const r = 150
-      a[i * 3] = Math.cos(el) * Math.cos(az) * r
-      a[i * 3 + 1] = Math.sin(el) * r
-      a[i * 3 + 2] = Math.cos(el) * Math.sin(az) * r
-    }
-    return a
-  }, [])
-
-  useFrame(({ clock }) => {
-    const m = matRef.current
-    if (!m) return
-    m.visible = skyState.stars > 0.01
-    m.opacity = skyState.stars * (0.85 + Math.sin(clock.elapsedTime * 2) * 0.1)
-  })
-
-  return (
-    <points frustumCulled={false}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
-      </bufferGeometry>
-      <pointsMaterial
-        ref={matRef}
-        map={tex}
-        size={3.2}
-        sizeAttenuation={false}
-        transparent
-        opacity={0}
-        depthWrite={false}
-        blending={THREE.AdditiveBlending}
-        fog={false}
-        color="#fff6e0"
-      />
-    </points>
-  )
-}
-
 export function SkyDecor() {
   return (
     <>
@@ -271,7 +228,7 @@ export function SkyDecor() {
       <Sun />
       <Moon />
       <Beams />
-      <Stars />
+      <NightSky />
     </>
   )
 }

@@ -3,7 +3,15 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Environment, SoftShadows } from '@react-three/drei'
 import { useGarden } from '../state/store'
-import { MODE_HOUR, skyState, updateSky, useTimeOfDay } from './sky-state'
+import {
+  HOURS_PER_SECOND,
+  MODE_HOUR,
+  applyWeather,
+  phaseOfHour,
+  skyState,
+  updateSky,
+  useTimeOfDay,
+} from './sky-state'
 import { SkyDome } from './sky-dome'
 
 // OWNER: Person A. Sky, sun/moon light, fog, HDRI and the day/dusk/dawn/night cycle.
@@ -19,11 +27,12 @@ export function SceneEnvironment() {
   const hemiRef = useRef<THREE.HemisphereLight>(null)
   const fogRef = useRef<THREE.Fog>(null)
   const tr = useRef({
-    mode: useTimeOfDay.getState().mode,
+    seq: useTimeOfDay.getState().seq,
     from: skyState.hour,
     total: 0,
     elapsed: 0,
     dur: 1,
+    target: skyState.hour,
   })
 
   useEffect(() => {
@@ -42,23 +51,32 @@ export function SceneEnvironment() {
   useFrame((_, dtRaw) => {
     const dt = Math.min(dtRaw, 0.1)
     const t = tr.current
-    const mode = useTimeOfDay.getState().mode
+    const time = useTimeOfDay.getState()
 
-    if (mode !== t.mode) {
-      t.mode = mode
+    // A mode button was pressed: glide forward to that mode's hour.
+    if (time.seq !== t.seq) {
+      t.seq = time.seq
       t.from = skyState.hour
-      t.total = (((MODE_HOUR[mode] - t.from) % 24) + 24) % 24
+      t.target = MODE_HOUR[time.mode]
+      t.total = (((t.target - t.from) % 24) + 24) % 24
       t.elapsed = 0
       t.dur = THREE.MathUtils.clamp(t.total * 0.4, 2.2, 6)
     }
     if (t.total > 0.001) {
       t.elapsed = Math.min(t.dur, t.elapsed + dt)
       const done = t.elapsed >= t.dur
-      updateSky(done ? MODE_HOUR[mode] : t.from + t.total * easeInOut(t.elapsed / t.dur))
+      updateSky(done ? t.target : t.from + t.total * easeInOut(t.elapsed / t.dur))
       if (done) t.total = 0
+    } else if (time.playing) {
+      // free orbit: the sun and moon keep circling the planet
+      updateSky(skyState.hour + dt * HOURS_PER_SECOND * time.speed)
     } else {
-      updateSky(MODE_HOUR[mode])
+      updateSky(skyState.hour)
     }
+    applyWeather(dt)
+
+    const phase = phaseOfHour(skyState.hour)
+    if (phase !== time.phase) useTimeOfDay.setState({ phase })
 
     // Directional light: the sun above the horizon, the moon below it.
     const sun = sunRef.current
@@ -76,8 +94,14 @@ export function SceneEnvironment() {
       hemi.intensity = skyState.hemiI
     }
 
+    // Fog thickens with fog / rain / snow, and its colour drifts toward grey.
     const fog = fogRef.current
-    if (fog) fog.color.copy(skyState.fog)
+    if (fog) {
+      const f = Math.max(skyState.fogAmt, skyState.rain * 0.45, skyState.snow * 0.4)
+      fog.near = THREE.MathUtils.lerp(40, 2, f)
+      fog.far = THREE.MathUtils.lerp(150, 30, f)
+      fog.color.copy(skyState.fog).lerp(skyState.grey, skyState.overcast * 0.85)
+    }
     scene.environmentIntensity = skyState.env
     gl.toneMappingExposure = skyState.exposure
   })

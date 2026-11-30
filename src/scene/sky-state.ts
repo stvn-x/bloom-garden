@@ -14,9 +14,53 @@ export const MODE_HOUR: Record<TimeMode, number> = {
   night: 0,
 }
 
-export const useTimeOfDay = create<{ mode: TimeMode; setMode: (m: TimeMode) => void }>((set) => ({
+interface TimeState {
+  mode: TimeMode // last requested target
+  seq: number // bumps on every request, so re-clicking the same mode still re-triggers
+  phase: TimeMode // what the sky currently looks like (follows the orbit)
+  playing: boolean // sun & moon orbit the planet
+  speed: number // orbit speed multiplier
+  setMode: (m: TimeMode) => void
+  togglePlaying: () => void
+  setSpeed: (s: number) => void
+}
+
+export const useTimeOfDay = create<TimeState>((set) => ({
   mode: 'dusk', // the garden starts at sunset
-  setMode: (mode) => set({ mode }),
+  seq: 0,
+  phase: 'dusk',
+  playing: false,
+  speed: 1,
+  setMode: (mode) => set((s) => ({ mode, seq: s.seq + 1 })),
+  togglePlaying: () => set((s) => ({ playing: !s.playing })),
+  setSpeed: (speed) => set({ speed }),
+}))
+
+/** One full day-night orbit in 90 s at 1x. */
+export const HOURS_PER_SECOND = 24 / 90
+
+export function phaseOfHour(hour: number): TimeMode {
+  const h = ((hour % 24) + 24) % 24
+  if (h >= 5 && h < 9) return 'dawn'
+  if (h >= 9 && h < 16) return 'day'
+  if (h >= 16 && h < 19.5) return 'dusk'
+  return 'night'
+}
+
+// ---- Weather ------------------------------------------------------------------
+
+export type Precip = 'clear' | 'rain' | 'snow'
+
+export const useWeather = create<{
+  precip: Precip
+  fog: boolean
+  togglePrecip: (p: 'rain' | 'snow') => void
+  toggleFog: () => void
+}>((set) => ({
+  precip: 'clear',
+  fog: false,
+  togglePrecip: (p) => set((s) => ({ precip: s.precip === p ? 'clear' : p })),
+  toggleFog: () => set((s) => ({ fog: !s.fog })),
 }))
 
 const smooth = (a: number, b: number, x: number) => {
@@ -114,6 +158,13 @@ export const skyState = {
   stars: 0,
   fireflies: 0,
   low: 0, // 0 = sun high, 1 = sun at the horizon (warm, big, glowy)
+  dayness: 1, // 0 = night .. 1 = bright day
+  // weather (smoothed 0..1); other files read these
+  rain: 0,
+  snow: 0,
+  fogAmt: 0,
+  overcast: 0, // how much the weather hides the sun/stars and greys the sky
+  grey: new THREE.Color(), // desaturated fog tone: what the sky turns toward in bad weather
 }
 
 const MAX_ELEV = 55 // degrees at noon
@@ -151,8 +202,33 @@ export function updateSky(hourIn: number) {
   skyState.stars = THREE.MathUtils.clamp((-elev - 3) / 10, 0, 1)
   skyState.fireflies = 1 - smooth(2, 16, elev)
   skyState.low = 1 - smooth(0, 25, elev)
+  skyState.dayness = smooth(-4, 14, elev)
 }
 updateSky(skyState.hour)
+
+const hsl = { h: 0, s: 0, l: 0 }
+
+/** Smooth the weather toward the toggles and fold it into the time-of-day values. Call after updateSky. */
+export function applyWeather(dt: number) {
+  const w = useWeather.getState()
+  const k = 1 - Math.exp(-Math.min(dt, 0.1) * 0.9)
+  skyState.rain += ((w.precip === 'rain' ? 1 : 0) - skyState.rain) * k
+  skyState.snow += ((w.precip === 'snow' ? 1 : 0) - skyState.snow) * k
+  skyState.fogAmt += ((w.fog ? 1 : 0) - skyState.fogAmt) * k
+
+  const o = Math.max(skyState.rain * 0.9, skyState.snow * 0.75, skyState.fogAmt * 0.6)
+  skyState.overcast = o
+
+  skyState.fog.getHSL(hsl)
+  skyState.grey.setHSL(hsl.h, hsl.s * 0.25, hsl.l * 0.9)
+
+  skyState.sunLightI *= 1 - 0.65 * o
+  skyState.moonLightI *= 1 - 0.4 * o
+  skyState.stars *= 1 - o
+  skyState.fireflies *= 1 - 0.85 * o
+  skyState.hemiI += 0.12 * o
+  skyState.env *= 1 - 0.45 * o
+}
 
 // ---- Procedural canvas textures (no downloads, can't fail) -----------------
 
@@ -296,4 +372,74 @@ export function makeBeamTexture() {
     ctx.fillStyle = h
     ctx.fillRect(0, 0, s, s)
   })
+}
+
+/** Faint Milky Way band: soft blue-violet haze with a dense speckled core. */
+export function makeMilkyWayTexture() {
+  const w = 1024
+  const h = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')!
+  for (let i = 0; i < 140; i++) {
+    const x = Math.random() * w
+    const y = h / 2 + (Math.random() - 0.5) * h * 0.35
+    const r = 30 + Math.random() * 70
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+    const warm = Math.random() > 0.6
+    g.addColorStop(0, warm ? 'rgba(255,225,200,0.16)' : 'rgba(170,190,255,0.16)')
+    g.addColorStop(1, 'rgba(120,140,255,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(x - r, y - r, r * 2, r * 2)
+  }
+  for (let i = 0; i < 1400; i++) {
+    const x = Math.random() * w
+    const y = h / 2 + (Math.random() + Math.random() - 1) * h * 0.22
+    ctx.fillStyle = `rgba(255,255,255,${0.15 + Math.random() * 0.5})`
+    ctx.fillRect(x, y, 1.4, 1.4)
+  }
+  // fade the band toward its edges so no hard border shows
+  ctx.globalCompositeOperation = 'destination-in'
+  const v = ctx.createLinearGradient(0, 0, 0, h)
+  v.addColorStop(0, 'rgba(0,0,0,0)')
+  v.addColorStop(0.5, 'rgba(0,0,0,1)')
+  v.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = v
+  ctx.fillRect(0, 0, w, h)
+  const hz = ctx.createLinearGradient(0, 0, w, 0)
+  hz.addColorStop(0, 'rgba(0,0,0,0)')
+  hz.addColorStop(0.2, 'rgba(0,0,0,1)')
+  hz.addColorStop(0.8, 'rgba(0,0,0,1)')
+  hz.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = hz
+  ctx.fillRect(0, 0, w, h)
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+/** Shooting-star streak: bright head on the right, tail fading to the left. */
+export function makeStreakTexture() {
+  const w = 256
+  const h = 16
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')!
+  const g = ctx.createLinearGradient(0, 0, w, 0)
+  g.addColorStop(0, 'rgba(255,255,255,0)')
+  g.addColorStop(0.8, 'rgba(200,220,255,0.55)')
+  g.addColorStop(1, 'rgba(255,255,255,1)')
+  ctx.fillStyle = g
+  ctx.beginPath()
+  ctx.moveTo(0, h / 2)
+  ctx.lineTo(w * 0.97, 1)
+  ctx.lineTo(w, h / 2)
+  ctx.lineTo(w * 0.97, h - 1)
+  ctx.closePath()
+  ctx.fill()
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
 }
