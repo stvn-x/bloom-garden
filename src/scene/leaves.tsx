@@ -2,14 +2,12 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { distanceToRiver } from './river'
+import { crownPoint } from './trees'
 
 // OWNER: Person C (ambient life). Candy-coloured petals, leaves and the odd little heart
-// drifting down with a sine sway and a tumble. They settle on the grass for a moment,
-// shrink away, and respawn at the top — so the garden is always gently "snowing" petals.
+// that let go from the oak crowns, tumble down on the breeze, settle on the grass for a
+// moment, shrink away, and later drop from a tree again.
 
-const AREA = 12
-const SPAWN_MIN = 7
-const SPAWN_MAX = 12
 const FLOOR = 0.03
 // Don't settle in the fountain basin or on the river — just respawn instead.
 const NO_REST: [number, number, number][] = [
@@ -52,14 +50,19 @@ type Faller = {
   sz: number
   size: number
   rest: number
+  wait: number // hidden among the leaves until this runs out
+  age: number // since letting go
 }
 
-function respawn(f: Faller, top: boolean) {
-  f.x = (Math.random() * 2 - 1) * AREA
-  f.z = (Math.random() * 2 - 1) * AREA
-  f.y = top ? SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN) : FLOOR + Math.random() * SPAWN_MAX
-  f.speed = 0.35 + Math.random() * 0.4
-  f.swayAmp = 0.4 + Math.random() * 0.7
+const crown = new THREE.Vector3()
+
+function respawn(f: Faller, delay: number) {
+  crownPoint(crown)
+  f.x = crown.x
+  f.y = crown.y
+  f.z = crown.z
+  f.speed = 0.3 + Math.random() * 0.35
+  f.swayAmp = 0.25 + Math.random() * 0.5
   f.swayFreq = 0.6 + Math.random() * 0.9
   f.phase = Math.random() * Math.PI * 2
   f.rx = Math.random() * Math.PI * 2
@@ -69,6 +72,8 @@ function respawn(f: Faller, top: boolean) {
   f.sy = (Math.random() - 0.5) * 2
   f.sz = (Math.random() - 0.5) * 3
   f.rest = 0
+  f.wait = delay
+  f.age = 0
 }
 
 // Person A's ground is a small planet: flat inside r=14, then curves down (see ground.tsx).
@@ -101,7 +106,12 @@ function Fallers({
     () =>
       Array.from({ length: count }, () => {
         const f = { size: sizeRange[0] + Math.random() * (sizeRange[1] - sizeRange[0]) } as Faller
-        respawn(f, false)
+        respawn(f, 0)
+        // start with some already part of the way down, the rest still to drop
+        if (Math.random() < 0.5) {
+          f.y *= Math.random()
+          f.age = 1
+        } else f.wait = Math.random() * 8
         return f
       }),
     [count, sizeRange],
@@ -125,26 +135,33 @@ function Fallers({
     for (let i = 0; i < items.length; i++) {
       const f = items[i]
       let scale = f.size
+      if (f.wait > 0) {
+        f.wait -= dt
+        ref.current.setMatrixAt(i, m.makeScale(0, 0, 0))
+        continue
+      }
+      f.age += dt
+      scale *= Math.min(1, f.age * 2) // ease in as it lets go
       if (f.rest > 0) {
         // lying flat on the grass, then shrink away and respawn up top
         f.rest -= dt
         if (f.rest < 0.6) scale *= Math.max(f.rest, 0) / 0.6
-        if (f.rest <= 0) respawn(f, true)
+        if (f.rest <= 0) respawn(f, Math.random() * 6)
         e.set(-Math.PI / 2, 0, f.rz)
       } else {
         f.y -= f.speed * dt
-        f.x += Math.sin(t * f.swayFreq + f.phase) * f.swayAmp * dt
-        f.z += Math.cos(t * f.swayFreq * 0.7 + f.phase) * f.swayAmp * 0.6 * dt
+        f.x += (0.22 + Math.sin(t * f.swayFreq + f.phase) * f.swayAmp) * dt // breeze
+        f.z += (-0.18 + Math.cos(t * f.swayFreq * 0.7 + f.phase) * f.swayAmp * 0.6) * dt
         f.rx += f.sx * dt
         f.ry += f.sy * dt
         f.rz += f.sz * dt
         const floor = groundY(f.x, f.z) + FLOOR
         if (f.y <= floor) {
           f.y = floor
-          if (canRest(f.x, f.z) && Math.abs(f.x) < AREA + 2 && Math.abs(f.z) < AREA + 2) {
+          if (canRest(f.x, f.z)) {
             f.rest = 2 + Math.random() * 3
           } else {
-            respawn(f, true)
+            respawn(f, Math.random() * 6)
           }
         }
         e.set(f.rx, f.ry, f.rz)
@@ -164,16 +181,16 @@ function Fallers({
 
 const PETAL_COLORS = ['#ff9ecf', '#ffc2e0', '#ffb3c7', '#ffd84d', '#ff9f43', '#9be15d', '#c79bff', '#ffffff']
 const HEART_COLORS = ['#ff5c8a', '#ff8fb1', '#ff3d6e', '#ffb6c9']
-const PETAL_SIZE: [number, number] = [0.7, 1.25]
-const HEART_SIZE: [number, number] = [0.8, 1.2]
+const PETAL_SIZE: [number, number] = [0.45, 0.8]
+const HEART_SIZE: [number, number] = [0.45, 0.7]
 
 export function Leaves() {
   const petal = useMemo(makePetalGeometry, [])
   const heart = useMemo(makeHeartGeometry, [])
   return (
     <group>
-      <Fallers geometry={petal} count={140} colors={PETAL_COLORS} sizeRange={PETAL_SIZE} />
-      <Fallers geometry={heart} count={22} colors={HEART_COLORS} sizeRange={HEART_SIZE} />
+      <Fallers geometry={petal} count={170} colors={PETAL_COLORS} sizeRange={PETAL_SIZE} />
+      <Fallers geometry={heart} count={18} colors={HEART_COLORS} sizeRange={HEART_SIZE} />
     </group>
   )
 }

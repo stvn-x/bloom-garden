@@ -438,6 +438,31 @@ export function allPerches() {
   return (perchList ??= TREE_SPECS.flatMap((_, i) => getTree(i).perches))
 }
 
+// Oaks near enough to the garden for their falling leaves to be seen.
+const SHEDDING = TREE_SPECS.flatMap((t, i) => (t.kind === 'oak' && Math.hypot(t.x, t.z) < 19 ? [i] : []))
+const crownMatrix = new THREE.Matrix4()
+
+/** A random spot among the leaves of one of the oaks, in world space. */
+export function crownPoint(out: THREE.Vector3) {
+  const { group } = getTree(SHEDDING[Math.floor(Math.random() * SHEDDING.length)])
+  const crown = group.children[1] as THREE.InstancedMesh
+  crown.getMatrixAt(Math.floor(Math.random() * crown.count), crownMatrix)
+  return out.setFromMatrixPosition(crownMatrix).multiplyScalar(group.scale.x).add(group.position)
+}
+
+const youngOaks: THREE.Group[] = []
+
+/** An oak for planting. The caller positions and scales it; geometry is shared. */
+export function makeYoungOak(id: number) {
+  const kind = id % 3
+  if (!youngOaks[kind]) {
+    const group = new THREE.Group()
+    group.add(...buildOak(mulberry32(400 + kind * 53), '#5a9a3c', true).parts)
+    youngOaks[kind] = group
+  }
+  return youngOaks[kind].clone()
+}
+
 function TreeView({ index }: { index: number }) {
   const tree = useMemo(() => getTree(index), [index])
   return <primitive object={tree.group} />
