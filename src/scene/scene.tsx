@@ -10,6 +10,7 @@ import { PlantGrower } from './plant-grower'
 import { Post } from './post'
 import { SkyDecor } from './sky'
 import { Fireflies } from './fireflies'
+import { Weather } from './weather'
 
 // OWNER: Person A (composition). Add a component here only when a new file is agreed.
 export function Scene() {
@@ -22,6 +23,7 @@ export function Scene() {
       <Foliage />
       <SkyDecor />
       <Fireflies />
+      <Weather />
       {/* Person B */}
       <Water />
       <Fountain />

@@ -1,5 +1,7 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { useFrame } from '@react-three/fiber'
+import { skyState } from './sky-state'
 
 // OWNER: Person A. Terrain.
 // Procedural tiled grass texture (no asset download -> can never fail to load).
@@ -79,11 +81,56 @@ function makeCurvedGround() {
 export function Ground() {
   const map = useMemo(makeGrassTexture, [])
   const geometry = useMemo(makeCurvedGround, [])
+  const grass = useRef<THREE.MeshStandardMaterial>(null)
+  const snowMat = useRef<THREE.MeshStandardMaterial>(null)
+  const snowMesh = useRef<THREE.Mesh>(null)
+
+  // Snow cover: same curved surface, just above the grass, with a hole for the pond.
+  const onSnowCompile = useMemo(
+    () => (shader: THREE.WebGLProgramParametersWithUniforms) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;')
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;')
+        .replace(
+          '#include <clipping_planes_fragment>',
+          `#include <clipping_planes_fragment>\nif (length(vWorldPos.xz - vec2(${POND[0].toFixed(1)}, ${POND[2].toFixed(1)})) < 3.6) discard;`,
+        )
+    },
+    [],
+  )
+
+  useFrame(() => {
+    const wet = skyState.rain
+    if (grass.current) {
+      grass.current.color.setScalar(1 - 0.35 * wet)
+      grass.current.roughness = 1 - 0.3 * wet
+    }
+    const snow = skyState.snow
+    if (snowMesh.current) snowMesh.current.visible = snow > 0.01
+    if (snowMat.current) {
+      snowMat.current.opacity = snow * 0.92
+      // tint with the light so the snow is blue-grey at night, warm at sunset
+      snowMat.current.color.set('#ffffff').lerp(skyState.light, 0.18).multiplyScalar(0.75 + 0.25 * skyState.dayness)
+    }
+  })
 
   return (
     <group>
       <mesh geometry={geometry} receiveShadow>
-        <meshStandardMaterial map={map} roughness={1} metalness={0} />
+        <meshStandardMaterial ref={grass} map={map} roughness={1} metalness={0} />
+      </mesh>
+      <mesh ref={snowMesh} geometry={geometry} position={[0, 0.03, 0]} receiveShadow visible={false}>
+        <meshStandardMaterial
+          ref={snowMat}
+          color="#ffffff"
+          roughness={0.95}
+          transparent
+          opacity={0}
+          depthWrite={false}
+          onBeforeCompile={onSnowCompile}
+        />
       </mesh>
 
       {/* Pond bank: muddy ring + dark bed under the water plane (Person B's water sits above) */}
