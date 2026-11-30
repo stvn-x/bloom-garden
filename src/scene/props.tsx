@@ -103,6 +103,15 @@ const BANK_ROCKS: [number, number, number, number][] = [
   [-1.5, 6.5, 1.3, 0.8], [-3, 1, -1.35, 0.6], [-2, -3.5, 1.3, 0.7], [-7, 11, -1.3, 0.9],
 ]
 
+/** Every boulder, as [x, z, scale]. */
+export const ROCKS: [number, number, number][] = [
+  [5.5, 2.5, 1],
+  ...BANK_ROCKS.map(([x, z, side, scale]): [number, number, number] => {
+    const [rx, rz] = riverSpot(nearestIndex(x, z), side)
+    return [rx, rz, scale]
+  }),
+]
+
 export function Props() {
   return (
     <group>
