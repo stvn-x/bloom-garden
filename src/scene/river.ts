@@ -1,14 +1,16 @@
 import * as THREE from 'three'
+import { FLAT_RADIUS, groundHeight } from './terrain'
 
 // Shape of the river, shared by ground, water, props and planting rules.
 // It flows diagonally from the south-west (-x, +z) to the north-east (+x, -z).
 
 const COURSE: [number, number][] = [
-  [-29, 23], [-19, 18], [-11, 13], [-3.5, 8.5], [-1.2, 4], [-3.2, 0],
-  [-1.5, -4], [3, -5.8], [4.2, -10], [10, -15], [18, -18], [29, -26],
+  [-46, 35], [-29, 23], [-19, 18], [-11, 13], [-3.5, 8.5], [-1.2, 4], [-3.2, 0],
+  [-1.5, -4], [3, -5.8], [4.2, -10], [10, -15], [18, -18], [29, -26], [45, -40],
 ]
 
-const SEGMENTS = 320
+const SEGMENTS = 560
+const ACROSS = 6 // strips across the width, so the ribbon can follow the curve
 
 export type RiverPoint = {
   x: number
@@ -71,20 +73,36 @@ export function nearestIndex(x: number, z: number) {
   return index
 }
 
-// Ribbon along the river, `extra` wider on each side. Built in the XY plane so a
-// mesh rotated -90deg about X lays it flat (the reflector needs a local +Z normal).
-export function riverGeometry(extra: number) {
+// The reflector has to be flat, so the water is split where the ground starts to curve.
+const isFlat = (p: RiverPoint) => Math.hypot(p.x, p.z) + Math.max(p.left, p.right) + 0.6 <= FLAT_RADIUS
+const FLAT_FIRST = RIVER.findIndex(isFlat)
+let flatLast = FLAT_FIRST
+while (flatLast < SEGMENTS && isFlat(RIVER[flatLast + 1])) flatLast++
+
+export const FLAT_REACH: [number, number] = [FLAT_FIRST, flatLast]
+export const OUTER_REACHES: [number, number][] = [[0, FLAT_FIRST], [flatLast, SEGMENTS]]
+
+// Ribbon along the river between two samples, `extra` wider on each side, draped
+// over the ground. Built in the XY plane so a mesh rotated -90deg about X lays it
+// flat (the reflector needs a local +Z normal).
+export function riverGeometry(extra: number, [first, last]: [number, number] = [0, SEGMENTS]) {
   const positions: number[] = []
   const indices: number[] = []
-  RIVER.forEach((p, i) => {
-    const l = p.left + extra
-    const r = p.right + extra
-    positions.push(p.x + p.nx * l, -(p.z + p.nz * l), 0)
-    positions.push(p.x - p.nx * r, -(p.z - p.nz * r), 0)
-    if (i === SEGMENTS) return
-    const a = i * 2
-    indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3)
-  })
+  for (let i = first; i <= last; i++) {
+    const p = RIVER[i]
+    for (let k = 0; k <= ACROSS; k++) {
+      const offset = p.left + extra - (k / ACROSS) * (p.left + p.right + 2 * extra)
+      const x = p.x + p.nx * offset
+      const z = p.z + p.nz * offset
+      positions.push(x, -z, groundHeight(x, z))
+    }
+    if (i === last) continue
+    for (let k = 0; k < ACROSS; k++) {
+      const a = (i - first) * (ACROSS + 1) + k
+      const b = a + ACROSS + 1
+      indices.push(a, b, a + 1, a + 1, b, b + 1)
+    }
+  }
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   geometry.setIndex(indices)

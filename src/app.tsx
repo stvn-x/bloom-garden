@@ -3,6 +3,7 @@ import { Canvas } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { Scene } from './scene/scene'
 import { Hud } from './ui/hud'
+import { TimeSwitcher } from './ui/time-switcher'
 
 // OWNER: Person A. Frozen after setup — do not add feature code here.
 // Each feature lives in its own file under src/scene (see README).
@@ -10,6 +11,7 @@ export function App() {
   return (
     <>
       <Hud />
+      <TimeSwitcher />
       <Canvas shadows camera={{ position: [7, 5, 9], fov: 50 }} dpr={[1, 2]}>
         <Suspense fallback={null}>
           <Scene />

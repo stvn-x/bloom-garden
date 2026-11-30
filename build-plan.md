@@ -56,6 +56,43 @@ Edit only: `scene/water.tsx`, `scene/fountain.tsx`, `scene/leaves.tsx`, `scene/b
 - Proximity interactions: near the fountain → spray reacts; hand over water → ripples follow.
 - Nicer materials/textures, a downloaded Poly Haven HDRI, day/night with fireflies at dusk (`dusk` is already in the store).
 
+## Phase 1.5 — "alive" wishlist (pick by impact for effort; only after the Final checklist builds)
+Status: already done on `main` — day/dusk/dawn/night cycle (`sky-state.ts`, mode switcher in `ui/time-switcher.tsx`), sun/moon/clouds/stars,
+fireflies at dusk/night, light shafts, bloom + AO (`post.tsx`), curved "planet" ground (flat inside r=14, then curves away).
+Anything new must read the time of day from `skyState` / `useTimeOfDay` in `scene/sky-state.ts` instead of adding its own clock.
+
+Owner tags: A = world & light (Stavan), B = water & plants (Dhrumil), C = ambient life (Dhruvi). New files are fine; edit only your own.
+
+### 1. Near-free, big "alive" payoff
+- **Ambient audio layers (A, new `audio.tsx`)** — day: birds + water + breeze; night: crickets, frogs, an owl. Cross-fade on `skyState.elev`
+  (dayness) so it follows the transition. Start audio on the first user click (browser autoplay rule); add a mute button. Use CC0 loops
+  (Freesound/Pixabay), keep files small, and play nothing if a file fails to load.
+- **Sun shafts through the trees (A)** — upgrade the current shaft planes to postprocessing GodRays if the budget allows.
+- **Pollen / petals catching the light (C)** — drifting instanced sprites, lit when the sun is up. **Wind-gust button (B hud + C)** —
+  bends grass (`foliage.tsx`) and scatters leaves (`leaves.tsx`) for a few seconds.
+
+### 2. More life where the camera looks (cheap particles / boids)
+- **Koi under the water (B)** — dart away on pond touch. **Dragonflies (C)** over the water; **bees (C)** between flowers.
+- **Birds (C)** — fly across the sky, occasionally land in a tree; click a tree → birds scatter + leaf shower.
+- **Fireflies near flowers at dusk, drifting from the cursor (A, extend `fireflies.tsx`)**.
+
+### 3. Showstopper interactions (what people remember on stage)
+- **Flowers as an instrument (B + C)** — click a bloom: it opens with a petal burst and plays a note; each flower type = a different note
+  (pentatonic scale so it always sounds nice). Highest "grin" factor — do this one.
+- **Floating lanterns on the water at night (A + B)** — glowing paper lanterns drift across the pond with reflections; only at night.
+- **Pebble drop (B)** — splash + big ripple + fish scatter. **Frog (C)** hops + ribbits on click; **lily pads (A props)** bob when touched.
+
+### 4. Atmosphere / weather (demoable moments)
+- **Rain toggle (A)** — rain particles + ripples on the water + darker clouds + fog, then clearing reveals a faint rainbow.
+- **Seasons / snow (A)** — autumn oranges or light snowfall; swap the grass tint and tree colors.
+- **Night sky extras (A)** — shooting stars now and then; moon reflection in the water (B reads `skyState.moonDir`).
+
+### 5. Lean into the curved "earth"
+- **Tiny-planet camera (A, needs `app.tsx` change)** — let the camera orbit the whole planet; atmosphere rim-glow; the moon visibly orbiting;
+  day/night as the planet turns past the sun. The curved land is our unique hook — push it.
+
+Suggested order (about 2 hours of work total): audio → flowers-as-instrument → lanterns → rain toggle → birds/koi → tiny-planet camera.
+
 ## Guardrails
 - Never edit another track's file. `scene.tsx` and `app.tsx` are frozen (Person A only, by agreement).
 - Commit + push every ~20 min; disjoint files mean clean merges.

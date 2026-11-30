@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { riverGeometry } from './river'
+import { groundHeight } from './terrain'
 
 // OWNER: Person A. Terrain.
 // Procedural tiled grass texture (no asset download -> can never fail to load).
@@ -50,29 +51,42 @@ function makeGrassTexture() {
 
   const tex = new THREE.CanvasTexture(canvas)
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping
-  tex.repeat.set(24, 24)
+  tex.repeat.set(96, 96)
   tex.anisotropy = 8
   tex.colorSpace = THREE.SRGBColorSpace
   return tex
 }
 
+const SIZE = 260
+
+function makeCurvedGround() {
+  const geo = new THREE.PlaneGeometry(SIZE, SIZE, 220, 220)
+  geo.rotateX(-Math.PI / 2)
+  const pos = geo.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    pos.setY(i, groundHeight(pos.getX(i), pos.getZ(i)))
+  }
+  geo.computeVertexNormals()
+  return geo
+}
+
 export function Ground() {
   const map = useMemo(makeGrassTexture, [])
+  const geometry = useMemo(makeCurvedGround, [])
   const bank = useMemo(() => riverGeometry(0.55), [])
   const bed = useMemo(() => riverGeometry(0), [])
 
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[60, 60]} />
+      <mesh geometry={geometry} receiveShadow>
         <meshStandardMaterial map={map} roughness={1} metalness={0} />
       </mesh>
 
       {/* River bank: muddy strip + dark bed under the water surface */}
-      <mesh geometry={bank} position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh geometry={bank} position={[0, 0.008, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <meshStandardMaterial color="#5b4a32" roughness={1} />
       </mesh>
-      <mesh geometry={bed} position={[0, 0.008, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh geometry={bed} position={[0, 0.016, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <meshStandardMaterial color="#2c3b2a" roughness={0.9} />
       </mesh>
     </group>

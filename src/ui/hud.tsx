@@ -2,11 +2,13 @@ import { useEffect, type CSSProperties, type MouseEvent } from 'react'
 import { MAX_PLANTS, useGarden } from '../state/store'
 
 // OWNER: Person B. HTML overlay (outside the Canvas). Buttons wire to the store.
-const active: CSSProperties = { outline: '2px solid #8fdc6a' }
+const active: CSSProperties = { outline: '4px solid #ffe14d' }
+const scatter: CSSProperties = { background: 'linear-gradient(#c58bff, #8a4fe0)' }
+const clear: CSSProperties = { background: 'linear-gradient(#9aa7b8, #637083)' }
 const chip: CSSProperties = {
   alignSelf: 'center',
   padding: '6px 10px',
-  borderRadius: 10,
+  borderRadius: 999,
   background: 'rgba(20, 24, 18, 0.72)',
   color: '#eef3e6',
   fontSize: 13,
@@ -39,18 +41,21 @@ export function Hud() {
 
   return (
     <div className="hud">
+      {/* index.css styles and adds emoji to the first two buttons: keep this order */}
       <button
         aria-pressed={plantMode}
         style={plantMode ? active : undefined}
         onClick={press(() => setPlantMode(!plantMode))}
       >
-        {plantMode ? '🌱 Planting… (Esc)' : '🌱 Plant seed'}
+        {plantMode ? 'Planting… (Esc)' : 'Plant seed'}
       </button>
-      <button onClick={press(() => { for (let i = 0; i < 5; i++) plantSeed() })}>
+      <button onClick={press(toggleDusk)}>Toggle dusk</button>
+      <button style={scatter} onClick={press(() => { for (let i = 0; i < 5; i++) plantSeed() })}>
         🎲 Scatter 5
       </button>
-      <button onClick={press(clearSeeds)}>Clear</button>
-      <button onClick={press(toggleDusk)}>🌙 Toggle dusk</button>
+      <button style={clear} onClick={press(clearSeeds)}>
+        🧹 Clear
+      </button>
       <span style={chip}>{count}/{MAX_PLANTS}</span>
     </div>
   )

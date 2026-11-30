@@ -5,7 +5,7 @@ import { MeshReflectorMaterial } from '@react-three/drei'
 import { useGarden } from '../state/store'
 import { Frogs } from './frogs'
 import { Lilies } from './lilies'
-import { RIVER, distanceToRiver, riverGeometry, riverSpot } from './river'
+import { FLAT_REACH, OUTER_REACHES, RIVER, distanceToRiver, riverGeometry, riverSpot } from './river'
 
 // OWNER: Person B. River surface + click ripple.
 // Mounts the water lilies and frogs too, so scene.tsx stays untouched.
@@ -33,7 +33,8 @@ export function Water() {
   const lastBurst = useRef(-1)
   const nextDrop = useRef(3)
   const raycaster = useRef(new THREE.Raycaster())
-  const geometry = useMemo(() => riverGeometry(INSET), [])
+  const geometry = useMemo(() => riverGeometry(INSET, FLAT_REACH), [])
+  const outer = useMemo(() => OUTER_REACHES.map((reach) => riverGeometry(INSET, reach)), [])
 
   const spawn = (x: number, z: number, delay = 0, strength = 1) => {
     // Shrink near the edge so rings never spill onto the bank.
@@ -129,6 +130,13 @@ export function Water() {
           />
         )}
       </mesh>
+
+      {/* Curved ends: no reflection pass, tinted to sit close to the reflective stretch */}
+      {outer.map((g, i) => (
+        <mesh key={i} geometry={g} position={[0, SURFACE_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <meshStandardMaterial color="#4f8f9a" roughness={0.25} metalness={0.3} />
+        </mesh>
+      ))}
 
       <Lilies />
       <Frogs splash={spawn} />
