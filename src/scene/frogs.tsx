@@ -3,14 +3,17 @@ import * as THREE from 'three'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { RIVER, distanceToRiver, riverSpot } from './river'
 import { PADS, clearOfBridge, padHeight } from './lilies'
+import { skyState, useTimeOfDay } from './sky-state'
 
 // OWNER: Person B. Frogs that rest, hop between lily pads, bank and water,
-// and swim back to a pad. Click one to startle it.
+// and swim back to a pad. They sleep at night. Click one to startle it.
 
 const COUNT = 6
-const SIZE = 1.55
+// One size per frog (a little jitter is added), so no two look alike.
+const SIZES = [1.15, 0.8, 1.0, 0.7, 1.25, 0.9]
 const GRAVITY = 6 // a little floatier than real, so the arc is readable
-const WATER_Y = -0.035 // floating: body mostly under the surface
+// Floating height: body mostly under the surface, whatever the size.
+const waterY = (size: number) => 0.04 - 0.048 * size
 const BANK_Y = 0.012
 
 type Splash = (x: number, z: number, delay?: number, strength?: number) => void
@@ -18,7 +21,9 @@ type Splash = (x: number, z: number, delay?: number, strength?: number) => void
 type Spot = { x: number; z: number; kind: 'pad' | 'bank' | 'water'; pad: number }
 
 type Frog = {
-  mode: 'sit' | 'crouch' | 'leap' | 'land' | 'float' | 'swim'
+  mode: 'sit' | 'sleep' | 'crouch' | 'leap' | 'land' | 'float' | 'swim'
+  size: number
+  drowsy: number // seconds of sitting at night before nodding off
   t: number // time in the current mode
   wait: number // how long to stay in it
   from: Spot
@@ -93,9 +98,9 @@ function chooseTarget(from: Spot): Spot | null {
   return waterSpot(from) ?? (pads.length ? pickOne(pads) : banks.length ? pickOne(banks) : null)
 }
 
-function restingHeight(spot: Spot, time: number) {
+function restingHeight(spot: Spot, time: number, size: number) {
   if (spot.kind === 'pad') return padHeight(PADS[spot.pad], time)
-  return spot.kind === 'bank' ? BANK_Y : WATER_Y
+  return spot.kind === 'bank' ? BANK_Y : waterY(size)
 }
 
 // ---------- model ----------
@@ -127,6 +132,7 @@ type Rig = {
   knees: (THREE.Group | null)[]
   ankles: (THREE.Group | null)[]
   arms: (THREE.Group | null)[]
+  zs: (THREE.Sprite | null)[]
 }
 
 const DEG = Math.PI / 180
@@ -206,7 +212,7 @@ function startJump(frog: Frog, id: number, to: Spot, time: number) {
   frog.targetHeading = Math.atan2(to.x - frog.x, to.z - frog.z)
   frog.height = 0.14 + distance * random(0.2, 0.3)
   frog.duration = 2 * Math.sqrt((2 * frog.height) / GRAVITY)
-  frog.fromY = restingHeight(frog.from, time)
+  frog.fromY = restingHeight(frog.from, time, frog.size)
   frog.mode = 'crouch'
   frog.t = 0
   frog.wait = random(0.22, 0.34)
@@ -216,25 +222,46 @@ function rest(frog: Frog, mode: 'sit' | 'float') {
   frog.mode = mode
   frog.t = 0
   frog.wait = mode === 'sit' ? random(1.2, 5) : random(0.6, 1.8)
+  frog.drowsy = random(0.5, 5)
 }
+
+const isNight = () => useTimeOfDay.getState().mode === 'night' && skyState.elev < 0
 
 function updateFrog(frog: Frog, id: number, rig: Rig, dt: number, time: number, splash: Splash) {
   const { root, body, throat } = rig
   if (!root || !body || !throat) return
   frog.t += dt
 
-  let y = restingHeight(frog.from, time)
+  let y = restingHeight(frog.from, time, frog.size)
   let pitch = 0
   let squash = 1
   let extend = 0
   let reach = 0
 
+  const night = isNight()
+
   switch (frog.mode) {
+    case 'sleep': {
+      // Settled low, head slightly down, slow deep breaths.
+      squash = 0.8 + Math.sin(time * 1.6 + id) * 0.035
+      pitch = 0.07
+      if (!night) {
+        rest(frog, 'sit')
+        frog.wait = random(0.4, 3) // wake up one by one
+      }
+      break
+    }
     case 'sit': {
       // Small repositioning turns and a pulsing throat.
       frog.heading = turnToward(frog.heading, frog.targetHeading, dt * 4)
       if (Math.random() < dt * 0.25) frog.targetHeading = frog.heading + random(-0.7, 0.7)
-      if (frog.t > frog.wait) {
+      if (night) {
+        // No more hopping about: doze off where it is.
+        if (frog.t > frog.drowsy) {
+          frog.mode = 'sleep'
+          frog.t = 0
+        }
+      } else if (frog.t > frog.wait) {
         const to = chooseTarget(frog.from)
         if (to) startJump(frog, id, to, time)
         else rest(frog, 'sit')
@@ -264,7 +291,7 @@ function updateFrog(frog: Frog, id: number, rig: Rig, dt: number, time: number, 
     }
     case 'leap': {
       const u = Math.min(1, frog.t / frog.duration)
-      const toY = restingHeight(frog.to, time)
+      const toY = restingHeight(frog.to, time, frog.size)
       // Ballistic arc: steady horizontal speed, parabolic height.
       frog.x = mix(frog.from.x, frog.to.x, u)
       frog.z = mix(frog.from.z, frog.to.z, u)
@@ -298,7 +325,7 @@ function updateFrog(frog: Frog, id: number, rig: Rig, dt: number, time: number, 
       break
     }
     case 'float': {
-      y = WATER_Y + Math.sin(time * 2.2 + id) * 0.006
+      y = waterY(frog.size) + Math.sin(time * 2.2 + id) * 0.006
       extend = 0.35
       if (frog.t > frog.wait) {
         // Head for the nearest free pad; hop straight up if already close.
@@ -324,7 +351,7 @@ function updateFrog(frog: Frog, id: number, rig: Rig, dt: number, time: number, 
       const stroke = (frog.t % 0.8) / 0.8
       extend = stroke < 0.25 ? stroke / 0.25 : 1 - (stroke - 0.25) / 0.75
       reach = -extend
-      y = WATER_Y + Math.sin(stroke * Math.PI) * 0.008
+      y = waterY(frog.size) + Math.sin(stroke * Math.PI) * 0.008
       const speed = stroke < 0.3 ? 1.1 : 1.1 * Math.max(0.12, 1 - (stroke - 0.3) * 1.5)
       const dx = frog.to.x - frog.x
       const dz = frog.to.z - frog.z
@@ -342,6 +369,7 @@ function updateFrog(frog: Frog, id: number, rig: Rig, dt: number, time: number, 
 
   root.position.set(frog.x, y, frog.z)
   root.rotation.set(pitch, frog.heading, 0, 'YXZ')
+  root.scale.setScalar(frog.size)
   body.scale.set(1 + (1 - squash) * 0.35, squash, 1)
   pose(rig, extend, reach)
 
@@ -350,7 +378,19 @@ function updateFrog(frog: Frog, id: number, rig: Rig, dt: number, time: number, 
 
   frog.blinkIn -= dt
   if (frog.blinkIn < -0.12) frog.blinkIn = random(2, 6)
-  rig.eyes.forEach((eye) => eye?.scale.set(1, frog.blinkIn < 0 ? 0.15 : 1, 1))
+  const asleep = frog.mode === 'sleep'
+  rig.eyes.forEach((eye) => eye?.scale.set(1, asleep || frog.blinkIn < 0 ? 0.12 : 1, 1))
+
+  // Little "z"s drifting up from a sleeping frog.
+  rig.zs.forEach((z, i) => {
+    if (!z) return
+    z.visible = asleep
+    if (!asleep) return
+    const p = (time * 0.35 + id * 0.17 + i / 3) % 1
+    z.position.set(0.05 + p * 0.12 + Math.sin(p * 9) * 0.02, 0.22 + p * 0.32, 0.08)
+    z.scale.setScalar(0.09 + p * 0.11)
+    ;(z.material as THREE.SpriteMaterial).opacity = Math.sin(p * Math.PI) * 0.9
+  })
 }
 
 function makeFrog(id: number): Frog {
@@ -361,18 +401,34 @@ function makeFrog(id: number): Frog {
   const spot = padSpot(index)
   const heading = random(0, Math.PI * 2)
   return {
+    size: SIZES[id % SIZES.length] * random(0.95, 1.05), drowsy: random(0.5, 5),
     mode: 'sit', t: 0, wait: random(0.5, 4), from: spot, to: spot, fromY: 0, height: 0, duration: 1,
     x: spot.x, z: spot.z, heading, targetHeading: heading, blinkIn: random(1, 5),
   }
 }
 
+function makeZTexture() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 64
+  const ctx = canvas.getContext('2d')!
+  ctx.font = 'bold 52px system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = '#dfe8ff'
+  ctx.fillText('z', 32, 32)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}
+
 export function Frogs({ splash }: { splash: Splash }) {
   const frogs = useRef<Frog[]>([])
   const rigs = useMemo<Rig[]>(
-    () => Array.from({ length: COUNT }, () => ({ root: null, body: null, throat: null, eyes: [], hips: [], knees: [], ankles: [], arms: [] })),
+    () => Array.from({ length: COUNT }, () => ({ root: null, body: null, throat: null, eyes: [], hips: [], knees: [], ankles: [], arms: [], zs: [] })),
     [],
   )
   const time = useRef(0)
+  const zTexture = useMemo(makeZTexture, [])
 
   useEffect(() => {
     PADS.forEach((p) => (p.occupant = null))
@@ -389,7 +445,7 @@ export function Frogs({ splash }: { splash: Splash }) {
   const startle = (id: number) => (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation()
     const frog = frogs.current[id]
-    if (!frog || (frog.mode !== 'sit' && frog.mode !== 'float')) return
+    if (!frog || !['sit', 'float', 'sleep'].includes(frog.mode)) return
     const to = chooseTarget(frog.from)
     if (to) {
       startJump(frog, id, to, time.current)
@@ -401,9 +457,12 @@ export function Frogs({ splash }: { splash: Splash }) {
     <group>
       {rigs.map((rig, i) => (
         <group key={i} ref={(g) => (rig.root = g)} onPointerDown={startle(i)}>
-          <group scale={SIZE}>
-            <FrogModel rig={rig} skin={SKINS[i % SKINS.length]} />
-          </group>
+          <FrogModel rig={rig} skin={SKINS[i % SKINS.length]} />
+          {[0, 1, 2].map((k) => (
+            <sprite key={k} ref={(z) => (rig.zs[k] = z)} visible={false} raycast={() => null}>
+              <spriteMaterial map={zTexture} transparent depthWrite={false} />
+            </sprite>
+          ))}
         </group>
       ))}
     </group>
