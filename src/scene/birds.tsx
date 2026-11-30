@@ -3,11 +3,13 @@ import * as THREE from 'three'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { allPerches, TREE_SPECS, type Perch } from './trees'
 import { distanceToRiver } from './river'
+import { BOWL, DRINK_SPOTS } from './furniture'
 import { dampAngle, groundY, nightAmount, Snooze, sunElevation } from './nature'
 
 // OWNER: Person C (ambient life). Songbirds and an owl that live on the tree branches.
 // Birds: by day they perch on branches, look around, flit between trees and hop on the grass
-//        to peck; as night falls each flies back to its own branch, tucks its head and sleeps.
+//        to peck, and drop by the bird fountains to drink; as night falls each flies back to
+//        its own branch, tucks its head and sleeps.
 // Owl:   sits on a big oak limb day and night - asleep by day, awake from dusk with glowing
 //        eyes, swivelling its head and blinking.
 // Tap a bird to make it fly off (or wake it briefly at night); tap the owl to make it look at you.
@@ -77,6 +79,7 @@ function owlYaw(p: Perch) {
   return Math.atan2(p.pos.x - t.x, p.pos.z - t.z)
 }
 const taken = new Set<number>()
+const drinking = new Set<number>() // bird-fountain places in use
 
 function freePerch(perches: Perch[], avoid: number, exclude: Perch) {
   for (let k = 0; k < 30; k++) {
@@ -102,7 +105,7 @@ function groundSpot(out: THREE.Vector3) {
 }
 
 // ---------- songbird ----------
-type BirdMode = 'perch' | 'fly' | 'ground'
+type BirdMode = 'perch' | 'fly' | 'ground' | 'drink'
 
 function Bird({ index }: { index: number }) {
   const look = LOOKS[index % LOOKS.length]
@@ -150,12 +153,15 @@ function Bird({ index }: { index: number }) {
       sleep: 0,
       wakeUntil: 0,
       clock: 0,
+      spot: -1, // which place at a bird fountain
+      sip: 0,
     }
   }, [perches, owl])
 
   useEffect(
     () => () => {
       taken.delete(s.perch)
+      drinking.delete(s.spot)
       document.body.style.cursor = 'auto'
     },
     [s],
@@ -163,6 +169,8 @@ function Bird({ index }: { index: number }) {
 
   const flyTo = (to: THREE.Vector3, mode: BirdMode, perch: number, yaw: number) => {
     taken.delete(s.perch)
+    drinking.delete(s.spot)
+    s.spot = -1
     if (mode === 'perch') taken.add(perch)
     s.from.copy(s.pos)
     s.to.copy(to)
@@ -194,7 +202,14 @@ function Bird({ index }: { index: number }) {
         s.timer -= dt
         if (s.timer <= 0) {
           s.timer = s.mode === 'ground' ? 6 + Math.random() * 8 : 4 + Math.random() * 10
-          if (s.mode === 'perch' && Math.random() < 0.4) {
+          const free = DRINK_SPOTS.map((_, i) => i).filter((i) => !drinking.has(i))
+          if (s.mode !== 'drink' && free.length && Math.random() < 0.45) {
+            const i = free[Math.floor(Math.random() * free.length)]
+            const { x, z, yaw } = DRINK_SPOTS[i]
+            flyTo(new THREE.Vector3(x, BOWL.rimY, z), 'drink', -1, yaw)
+            s.spot = i
+            drinking.add(i)
+          } else if (s.mode === 'perch' && Math.random() < 0.4) {
             const spot = groundSpot(new THREE.Vector3())
             flyTo(spot, 'ground', -1, Math.random() * Math.PI * 2)
           } else {
@@ -229,10 +244,14 @@ function Bird({ index }: { index: number }) {
       if (u >= 1) {
         s.mode = s.next
         s.timer = 4 + Math.random() * 8
+        s.sip = 0
         body.current.rotation.x = 0
       }
     } else if (s.mode === 'perch') {
       s.yaw = dampAngle(s.yaw, perches[s.perch]?.yaw ?? s.yaw, 4, dt)
+    } else if (s.mode === 'drink') {
+      s.yaw = dampAngle(s.yaw, s.toYaw, 8, dt)
+      s.sip += dt
     } else if (s.mode === 'ground') {
       // little two-footed hops, then peck
       s.hopT -= dt
@@ -272,10 +291,20 @@ function Bird({ index }: { index: number }) {
     s.headYaw = THREE.MathUtils.damp(s.headYaw, s.mode === 'fly' ? 0 : s.headYawT, 12, dt)
     s.headPitch = THREE.MathUtils.damp(s.headPitch, s.mode === 'fly' ? 0 : s.headPitchT, 12, dt)
 
+    // Drinking: dip the beak, then lift the head to let the water run down.
+    let dip = 0
+    let swallow = 0
+    if (s.mode === 'drink') {
+      const c = (s.sip % 1.9) / 1.9
+      dip = c < 0.25 ? c / 0.25 : c < 0.45 ? 1 : c < 0.6 ? 1 - (c - 0.45) / 0.15 : 0
+      swallow = c > 0.6 && c < 0.9 ? Math.sin(((c - 0.6) / 0.3) * Math.PI) : 0
+      body.current.rotation.x = -0.6 * dip // birds face -Z, so negative is nose down
+    }
+
     const sl = s.sleep
     head.current.rotation.set(
-      THREE.MathUtils.lerp(s.headPitch + peckPitch, 0.55, sl),
-      THREE.MathUtils.lerp(s.headYaw, 2.3, sl), // tuck the head back over the shoulder
+      THREE.MathUtils.lerp(s.headPitch * (1 - dip) + peckPitch - 0.95 * dip + 0.55 * swallow, 0.55, sl),
+      THREE.MathUtils.lerp(s.headYaw * (1 - dip), 2.3, sl), // tuck the head back over the shoulder
       0,
       'YXZ',
     )
@@ -290,6 +319,7 @@ function Bird({ index }: { index: number }) {
     wingL.current.rotation.set(0, fold * 1.25, fold * 1.0 - wing * flapAngle)
 
     root.current.position.copy(s.pos)
+    root.current.position.y -= 0.014 * dip // crouch to reach the water
     root.current.rotation.y = s.yaw
   })
 

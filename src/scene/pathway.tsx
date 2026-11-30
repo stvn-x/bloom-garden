@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
+import { blockedByFurniture } from './furniture'
 import { PATH_RUNS, PATH_WIDTH, distanceToPath } from './path'
 import { BRIDGES, bridgeFrame, distanceToRiver } from './river'
 import { skyState } from './sky-state'
@@ -75,6 +76,7 @@ function ribbon(points: THREE.Vector3[], y: number) {
 // ---------- lamp placement ----------
 function clearForLamp(x: number, z: number) {
   if (distanceToRiver(x, z) < 0.7 || distanceToPath(x, z) < 0.68) return false
+  if (blockedByFurniture(x, z, 0.3)) return false
   if (Math.hypot(x - 3, z + 1) < 2.3 || Math.hypot(x - 5.5, z - 2.5) < 0.8) return false
   return TREE_SPECS.every((t) => Math.hypot(x - t.x, z - t.z) > 0.4 + 0.35 * t.scale)
 }

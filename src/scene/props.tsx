@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import { BRIDGES, bridgeFrame, nearestIndex, riverSpot } from './river'
 import { Pathway } from './pathway'
+import { GardenFurniture } from './garden-furniture'
 import { Trees } from './trees'
 
 // OWNER: Person A. Static props: trees, bridge, fountain base.
@@ -112,6 +113,7 @@ export function Props() {
         <Bridge key={index} index={index} />
       ))}
       <Pathway />
+      <GardenFurniture />
       <FountainBase />
 
       <Rock position={[5.5, 0.2, 2.5]} scale={1} />
