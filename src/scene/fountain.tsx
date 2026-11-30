@@ -6,8 +6,8 @@ import { FOUNTAIN, useGarden } from '../state/store'
 // OWNER: Person B. Fountain particle spray: one Points draw call, simulated on
 // the CPU. Hover strengthens it, click makes it burst.
 
-const COUNT = 700
-const RATE = 220 // spawns per second at intensity 1
+const COUNT = 900
+const RATE = 300 // spawns per second at intensity 1
 const GRAVITY = 9.8
 const IDLE = 1
 const HOVER = 1.6
@@ -51,8 +51,8 @@ export function Fountain() {
       if (alive[i]) continue
 
       const angle = Math.random() * Math.PI * 2
-      const spread = (0.35 + Math.random() * 0.75) * (1 + (level - 1) * 0.17)
-      const lift = (3.2 + Math.random() * 0.8) * (1 + (level - 1) * 0.25)
+      const spread = (0.3 + Math.random() * 0.65) * (1 + (level - 1) * 0.17)
+      const lift = (3.9 + Math.random() * 0.9) * (1 + (level - 1) * 0.25)
       positions[i * 3] = FOUNTAIN.x + (Math.random() - 0.5) * 0.08
       positions[i * 3 + 1] = FOUNTAIN.spoutY
       positions[i * 3 + 2] = FOUNTAIN.z + (Math.random() - 0.5) * 0.08
@@ -123,11 +123,11 @@ export function Fountain() {
         </bufferGeometry>
         <pointsMaterial
           map={texture}
-          color="#d6eeff"
-          size={0.09}
+          color="#eef8ff"
+          size={0.12}
           sizeAttenuation
           transparent
-          opacity={0.85}
+          opacity={0.95}
           depthWrite={false}
         />
       </points>
