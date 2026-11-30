@@ -1,9 +1,9 @@
 import { create } from 'zustand'
+import { distanceToRiver } from '../scene/river'
 
 // OWNER: Person B. Shared, minimal UI state. Keep it small.
 
-// World layout — mirrors Person A's ground.tsx / props.tsx. Keep in sync.
-export const POND = { x: -2, z: 4, r: 3 }
+// World layout — mirrors Person A's props.tsx. The river lives in scene/river.ts.
 export const FOUNTAIN = { x: 3, z: -1, basinR: 1.35, basinY: 0.5, spoutY: 1.6 }
 export const PLANT_BOUNDS = 10
 export const MAX_PLANTS = 40
@@ -11,12 +11,11 @@ const MIN_PLANT_SPACING = 0.6
 
 // Keep-out circles: [x, z, radius]
 const OBSTACLES: [number, number, number][] = [
-  [POND.x, POND.z, 3.8],
   [FOUNTAIN.x, FOUNTAIN.z, 2.2],
   // trees
   [-8, -5, 1], [7, -7, 1], [-6, 8, 1], [9, 5, 1], [0, -9, 1],
   // rocks
-  [1.2, 4.5, 0.7], [-5, 3.2, 0.7], [5.5, 2.5, 0.7],
+  [5.5, 2.5, 0.7],
 ]
 
 export type Seed = {
@@ -27,6 +26,7 @@ export type Seed = {
 
 export function isPlantable(x: number, z: number, seeds: Seed[]) {
   if (Math.abs(x) > PLANT_BOUNDS || Math.abs(z) > PLANT_BOUNDS) return false
+  if (distanceToRiver(x, z) < 0.8) return false // water and muddy bank
   if (OBSTACLES.some(([ox, oz, r]) => Math.hypot(x - ox, z - oz) <= r)) return false
   return seeds.every(
     (s) => Math.hypot(x - s.position[0], z - s.position[2]) >= MIN_PLANT_SPACING,

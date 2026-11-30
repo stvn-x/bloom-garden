@@ -1,18 +1,22 @@
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { MeshReflectorMaterial } from '@react-three/drei'
-import { POND, useGarden } from '../state/store'
+import { useGarden } from '../state/store'
+import { RIVER, distanceToRiver, riverGeometry, riverSpot } from './river'
 
-// OWNER: Person B. Pond surface + click ripple.
+// OWNER: Person B. River surface + click ripple.
 // Lotus + bridge sit above this (Person A's props).
+
+// Stretch of river near the garden where drops land on their own.
+const NEAR = RIVER.flatMap((p, i) => (Math.hypot(p.x, p.z) < 13 ? [i] : []))
 
 // Flip to true if the reflection pass costs too much on the demo laptop.
 const LOW_SPEC = false
 
-const RADIUS = POND.r - 0.02 // just inside the pond bed, so edges don't z-fight
+const INSET = -0.02 // just inside the river bed, so edges don't z-fight
 const SURFACE_Y = 0.04
-const POOL = 18
+const POOL = 30
 const LIFE = 1.6
 
 type Ripple = { x: number; z: number; start: number; maxR: number; strength: number }
@@ -27,10 +31,11 @@ export function Water() {
   const lastBurst = useRef(-1)
   const nextDrop = useRef(3)
   const raycaster = useRef(new THREE.Raycaster())
+  const geometry = useMemo(() => riverGeometry(INSET), [])
 
   const spawn = (x: number, z: number, delay = 0, strength = 1) => {
     // Shrink near the edge so rings never spill onto the bank.
-    const room = RADIUS - Math.hypot(x - POND.x, z - POND.z)
+    const room = INSET - distanceToRiver(x, z)
     const maxR = Math.max(0.05, Math.min(1.8 * strength, room))
     ripples.current[next.current] = { x, z, start: time.current + delay, maxR, strength }
     next.current = (next.current + 1) % POOL
@@ -39,12 +44,12 @@ export function Water() {
   useFrame((_, delta) => {
     time.current += Math.min(delta, 1 / 30)
 
-    // Occasional drop on its own so the pond feels alive.
+    // Occasional drop on its own so the river feels alive.
     if (time.current > nextDrop.current) {
-      const a = Math.random() * Math.PI * 2
-      const r = Math.sqrt(Math.random()) * (RADIUS - 0.6)
-      spawn(POND.x + Math.cos(a) * r, POND.z + Math.sin(a) * r, 0, 0.35)
-      nextDrop.current = time.current + 2.5 + Math.random() * 2.5
+      const index = NEAR[Math.floor(Math.random() * NEAR.length)]
+      const [x, z] = riverSpot(index, Math.random() * 1.2 - 0.6)
+      spawn(x, z, 0, 0.35)
+      nextDrop.current = time.current + 0.8 + Math.random() * 1.4
     }
 
     ripples.current.forEach((ripple, i) => {
@@ -92,14 +97,14 @@ export function Water() {
     <group>
       <mesh
         ref={surface}
-        position={[POND.x, SURFACE_Y, POND.z]}
+        geometry={geometry}
+        position={[0, SURFACE_Y, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
         receiveShadow
         onPointerDown={onPointerDown}
         onPointerOver={() => setCursor('pointer')}
         onPointerOut={() => setCursor('')}
       >
-        <circleGeometry args={[RADIUS, 64]} />
         {LOW_SPEC ? (
           <meshPhysicalMaterial
             color="#3a6e78"

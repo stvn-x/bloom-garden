@@ -1,11 +1,10 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
+import { riverGeometry } from './river'
 
 // OWNER: Person A. Terrain.
 // Procedural tiled grass texture (no asset download -> can never fail to load).
 // Phase 2: swap for a Poly Haven grass texture set.
-
-const POND: [number, number, number] = [-2, 0, 4]
 
 function makeGrassTexture() {
   const size = 256
@@ -59,6 +58,8 @@ function makeGrassTexture() {
 
 export function Ground() {
   const map = useMemo(makeGrassTexture, [])
+  const bank = useMemo(() => riverGeometry(0.55), [])
+  const bed = useMemo(() => riverGeometry(0), [])
 
   return (
     <group>
@@ -67,13 +68,11 @@ export function Ground() {
         <meshStandardMaterial map={map} roughness={1} metalness={0} />
       </mesh>
 
-      {/* Pond bank: muddy ring + dark bed under the water plane (Person B's water sits above) */}
-      <mesh position={[POND[0], 0.004, POND[2]]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <circleGeometry args={[3.5, 48]} />
+      {/* River bank: muddy strip + dark bed under the water surface */}
+      <mesh geometry={bank} position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <meshStandardMaterial color="#5b4a32" roughness={1} />
       </mesh>
-      <mesh position={[POND[0], 0.008, POND[2]]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <circleGeometry args={[3, 48]} />
+      <mesh geometry={bed} position={[0, 0.008, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <meshStandardMaterial color="#2c3b2a" roughness={0.9} />
       </mesh>
     </group>
