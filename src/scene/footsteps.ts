@@ -42,3 +42,47 @@ export function footstep(surface: Surface, strength = 1) {
   source.connect(filter).connect(gain).connect(ctx.destination)
   source.start(now, Math.random() * 0.1, sound.length + 0.02)
 }
+
+function noiseBurst(freq: number, q: number, length: number, volume: number, delay = 0) {
+  if (!ctx || !noise) return
+  const now = ctx.currentTime + delay
+  const source = ctx.createBufferSource()
+  source.buffer = noise
+  const filter = ctx.createBiquadFilter()
+  filter.type = 'bandpass'
+  filter.frequency.value = freq
+  filter.Q.value = q
+  const gain = ctx.createGain()
+  gain.gain.setValueAtTime(0, now)
+  gain.gain.linearRampToValueAtTime(volume, now + 0.008)
+  gain.gain.exponentialRampToValueAtTime(0.001, now + length)
+  source.connect(filter).connect(gain).connect(ctx.destination)
+  source.start(now, Math.random() * 0.05, length + 0.02)
+}
+
+/** A stone dropping into water: a falling "bloop" plus the splash. */
+export function plop(strength: number) {
+  if (!ctx || ctx.state !== 'running') return
+  footstep('grass', 0) // makes sure the noise buffer exists
+  const now = ctx.currentTime
+  const osc = ctx.createOscillator()
+  osc.type = 'sine'
+  const start = 1250 - strength * 450 + Math.random() * 150
+  osc.frequency.setValueAtTime(start, now)
+  osc.frequency.exponentialRampToValueAtTime(start * 0.22, now + 0.09)
+  const gain = ctx.createGain()
+  gain.gain.setValueAtTime(0, now)
+  gain.gain.linearRampToValueAtTime(0.32 * Math.min(1, strength + 0.3), now + 0.006)
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13)
+  osc.connect(gain).connect(ctx.destination)
+  osc.start(now)
+  osc.stop(now + 0.15)
+  noiseBurst(1700, 0.6, 0.18 + strength * 0.25, 0.22 * strength)
+  noiseBurst(3200, 0.8, 0.12, 0.08 * strength, 0.16) // droplets falling back
+}
+
+export function whoosh(strength: number) {
+  if (!ctx || ctx.state !== 'running') return
+  footstep('grass', 0)
+  noiseBurst(900 + strength * 900, 0.9, 0.16, 0.1 + strength * 0.1)
+}

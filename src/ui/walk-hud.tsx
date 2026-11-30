@@ -9,7 +9,7 @@ const pill: CSSProperties = {
 }
 
 export function WalkHud() {
-  const { locked, prompt, setWalking } = usePlayer()
+  const { locked, prompt, charge, setWalking } = usePlayer()
   return (
     <>
       {locked ? (
@@ -17,6 +17,12 @@ export function WalkHud() {
       ) : (
         <div style={{ ...pill, position: 'fixed', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', zIndex: 10, fontSize: 16, padding: '10px 18px' }}>
           Click to look around
+        </div>
+      )}
+      {charge > 0 && (
+        // throw strength
+        <div style={{ position: 'fixed', left: '50%', top: '56%', width: 120, height: 8, marginLeft: -60, borderRadius: 4, background: 'rgba(0,0,0,0.45)', zIndex: 10, pointerEvents: 'none' }}>
+          <div style={{ width: `${charge * 100}%`, height: '100%', borderRadius: 4, background: charge > 0.95 ? '#ff8a3d' : '#ffe14d' }} />
         </div>
       )}
       {prompt && (
@@ -34,7 +40,7 @@ export function WalkHud() {
         >
           🚶 Leave walk (V)
         </button>
-        <span style={pill}>WASD move · Shift run · Space jump · E sit · Esc free the mouse</span>
+        <span style={pill}>WASD move · Shift run · Space jump · E sit · F pebble · Esc free the mouse</span>
       </div>
     </>
   )

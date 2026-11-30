@@ -3,17 +3,19 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { usePlayer } from '../state/player'
 import { useGarden } from '../state/store'
-import { footstep, unlockAudio, type Surface } from './footsteps'
+import { footstep, unlockAudio, whoosh } from './footsteps'
+import { dropHeld, pebbleNear, pebbles, pickUp, placeHeld, throwPebble } from './pebbles'
 import { BENCHES, blockedByFurniture } from './furniture'
-import { distanceToPath } from './path'
 import { LAMPS } from './pathway'
 import { ROCKS } from './props'
-import { BRIDGES, bridgeFrame, distanceToRiver } from './river'
+import { distanceToRiver } from './river'
+import { START_BRIDGE, deckAt, surfaceAt, surfaceKind } from './ground-surface'
 import { groundHeight } from './terrain'
 import { TREE_SPECS } from './trees'
 
 // OWNER: Person B. Walk the garden in first person: mouse to look, WASD to move,
-// Shift to run, Space to jump, E to sit on a bench. Sizes are in metres.
+// Shift to run, Space to jump, E to sit on a bench, F to pick up and throw a
+// pebble. Sizes are in metres.
 
 const EYE = 1.62
 const SEATED_EYE = 1.22
@@ -34,32 +36,6 @@ const SOLID: Circle[] = [
   ...LAMPS.map(([x, z]): Circle => [x, z, 0.08]),
   ...ROCKS.map(([x, z, s]): Circle => [x, z, 0.45 * s]),
 ]
-
-const DECKS = BRIDGES.map(bridgeFrame)
-const RISE = 0.7 // matches the bridge model in props.tsx
-
-function deckAt(x: number, z: number) {
-  for (const d of DECKS) {
-    const dx = x - d.x
-    const dz = z - d.z
-    const across = dx * d.nx + dz * d.nz // along the walkway
-    const side = -dx * d.nz + dz * d.nx
-    if (Math.abs(across) <= d.length / 2 && Math.abs(side) <= 0.58) {
-      return { top: 0.15 + Math.sin((across / d.length + 0.5) * Math.PI) * RISE, across, side, length: d.length }
-    }
-  }
-  return null
-}
-
-function surfaceAt(x: number, z: number) {
-  const deck = deckAt(x, z)
-  return deck ? Math.max(deck.top, groundHeight(x, z)) : groundHeight(x, z)
-}
-
-function surfaceKind(x: number, z: number): Surface {
-  if (deckAt(x, z)) return 'wood'
-  return distanceToPath(x, z) < 0.55 ? 'stone' : 'grass'
-}
 
 function blocked(x: number, z: number, feet: number, grounded: boolean) {
   if (Math.hypot(x, z) > 33) return true
@@ -100,7 +76,7 @@ export function FirstPerson() {
   const jumpPressed = useRef(false)
   const s = useMemo(() => {
     // start at the east end of the central bridge, looking across it
-    const bridge = DECKS[0]
+    const bridge = START_BRIDGE
     const [x, z] = bridge.end(1, 1.4)
     return {
       pos: new THREE.Vector3(x, groundHeight(x, z), z),
@@ -113,6 +89,9 @@ export function FirstPerson() {
       speed: 0,
       dip: 0,
       seat: null as null | { yaw: number; stand: THREE.Vector3 },
+      crouch: 0, // bending down for a pebble, counts down
+      windUp: -1, // seconds spent winding up a throw, -1 when not
+
       move: null as Move | null,
     }
   }, [])
@@ -130,7 +109,9 @@ export function FirstPerson() {
       camera.near = saved.near
       camera.updateProjectionMatrix()
       if (document.pointerLockElement) document.exitPointerLock()
-      usePlayer.getState().set({ locked: false, seated: false, prompt: null })
+      dropHeld(s.pos.x, s.pos.z)
+      pebbles.target = -1
+      usePlayer.getState().set({ locked: false, seated: false, prompt: null, holding: false, charge: 0 })
     }
   }, [camera])
 
@@ -161,6 +142,38 @@ export function FirstPerson() {
     }
   }
 
+  const pebbleAction = () => {
+    if (s.move || s.crouch > 0) return
+    if (pebbles.held) {
+      s.windUp = 0 // start winding up; the throw happens on release
+      return
+    }
+    if (s.seat) return
+    const index = pebbleNear(s.pos.x, s.pos.z, s.yaw)
+    if (index < 0) return
+    s.crouch = 0.65
+    setTimeout(() => {
+      pickUp(index)
+      usePlayer.getState().set({ holding: true })
+    }, 280)
+  }
+
+  const release = () => {
+    if (s.windUp < 0 || !pebbles.held) return
+    const charge = Math.min(1, s.windUp / 0.9)
+    s.windUp = -1
+    const aim = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion)
+    aim.y += 0.1 // a throw goes a little above where you look
+    aim.normalize()
+    const speed = 4 + 14 * charge * charge
+    const velocity = aim.multiplyScalar(speed)
+    if (!s.seat) velocity.add(new THREE.Vector3(s.vel.x, 0, s.vel.z))
+    const from = pebbles.heldMesh ? pebbles.heldMesh.position.clone() : camera.position.clone()
+    throwPebble(from, velocity)
+    whoosh(charge)
+    usePlayer.getState().set({ holding: false, charge: 0 })
+  }
+
   useEffect(() => {
     const canvas = gl.domElement
     const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement
@@ -171,9 +184,13 @@ export function FirstPerson() {
         if (!e.repeat) jumpPressed.current = true
       }
       if (e.code === 'KeyE' && !e.repeat) toggleSeat()
+      if (e.code === 'KeyF' && !e.repeat) pebbleAction()
       keys.current.add(e.code)
     }
-    const onKeyUp = (e: KeyboardEvent) => keys.current.delete(e.code)
+    const onKeyUp = (e: KeyboardEvent) => {
+      keys.current.delete(e.code)
+      if (e.code === 'KeyF') release()
+    }
     const onBlur = () => keys.current.clear()
     const onMouseMove = (e: MouseEvent) => {
       if (document.pointerLockElement !== canvas || s.move) return
@@ -191,12 +208,18 @@ export function FirstPerson() {
       if (e.target !== canvas) return
       e.stopPropagation()
       unlockAudio()
-      if (document.pointerLockElement !== canvas) {
+      if (document.pointerLockElement === canvas) {
+        if (e.button === 0 && pebbles.held) s.windUp = 0
+      } else {
         const request = canvas.requestPointerLock() as unknown as Promise<void> | undefined
         request?.catch?.(() => {})
       }
     }
     const stopClick = (e: Event) => e.target === canvas && e.stopPropagation()
+    const onPointerUp = (e: PointerEvent) => {
+      stopClick(e)
+      if (e.button === 0) release()
+    }
     const onLockChange = () => usePlayer.getState().set({ locked: document.pointerLockElement === canvas })
 
     ;(document.activeElement as HTMLElement | null)?.blur?.()
@@ -205,7 +228,7 @@ export function FirstPerson() {
     window.addEventListener('blur', onBlur)
     window.addEventListener('mousemove', onMouseMove)
     window.addEventListener('pointerdown', onPointerDown, true)
-    window.addEventListener('pointerup', stopClick, true)
+    window.addEventListener('pointerup', onPointerUp, true)
     window.addEventListener('click', stopClick, true)
     document.addEventListener('pointerlockchange', onLockChange)
     return () => {
@@ -214,7 +237,7 @@ export function FirstPerson() {
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('mousemove', onMouseMove)
       window.removeEventListener('pointerdown', onPointerDown, true)
-      window.removeEventListener('pointerup', stopClick, true)
+      window.removeEventListener('pointerup', onPointerUp, true)
       window.removeEventListener('click', stopClick, true)
       document.removeEventListener('pointerlockchange', onLockChange)
     }
@@ -317,6 +340,12 @@ export function FirstPerson() {
     }
     jumpPressed.current = false
     s.dip *= Math.exp(-7 * dt)
+    // bending down to pick up a pebble
+    let bend = 0
+    if (s.crouch > 0) {
+      s.crouch = Math.max(0, s.crouch - dt)
+      bend = Math.sin((1 - s.crouch / 0.65) * Math.PI)
+    }
 
     // ---- camera ----
     const fov = 66 + Math.max(0, s.speed - WALK) * 2.6
@@ -326,13 +355,29 @@ export function FirstPerson() {
     }
     camera.position.set(
       s.pos.x + Math.cos(s.yaw) * bobX,
-      s.pos.y + EYE + bobY - s.dip,
+      s.pos.y + EYE + bobY - s.dip - bend * 0.62,
       s.pos.z - Math.sin(s.yaw) * bobX,
     )
-    camera.rotation.set(s.pitch, s.yaw, roll, 'YXZ')
+    camera.rotation.set(s.pitch - bend * 0.5, s.yaw, roll, 'YXZ')
+    camera.updateMatrixWorld()
+
+    // ---- pebble in hand ----
+    if (s.windUp >= 0) s.windUp += dt
+    const charge = s.windUp >= 0 ? Math.min(1, s.windUp / 0.9) : 0
+    placeHeld(camera, charge)
+    const player = usePlayer.getState()
+    if (Math.abs(player.charge - charge) > 0.03 || (charge === 0 && player.charge !== 0)) player.set({ charge })
+    pebbles.target = pebbles.held || s.seat ? -1 : pebbleNear(s.pos.x, s.pos.z, s.yaw)
 
     // ---- on-screen prompt ----
-    const prompt = s.move ? null : s.seat ? 'Press E to stand up' : benchNear(s.pos.x, s.pos.z) ? 'Press E to sit' : null
+    const prompts: string[] = []
+    if (!s.move) {
+      if (pebbles.held) prompts.push(s.windUp >= 0 ? 'Release to throw' : 'Hold F or the mouse button to throw')
+      else if (pebbles.target >= 0) prompts.push('Press F to pick up a pebble')
+      if (s.seat) prompts.push('Press E to stand up')
+      else if (benchNear(s.pos.x, s.pos.z)) prompts.push('Press E to sit')
+    }
+    const prompt = prompts.join('  ·  ') || null
     if (usePlayer.getState().prompt !== prompt) usePlayer.getState().set({ prompt })
   })
 
