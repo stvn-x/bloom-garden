@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { RIVER, distanceToRiver, riverSpot } from './river'
 import { PADS, clearOfBridge, padHeight } from './lilies'
-import { skyState, useTimeOfDay } from './sky-state'
+import { skyState } from './sky-state'
 
 // OWNER: Person B. Frogs that rest, hop between lily pads, bank and water,
 // and swim back to a pad. They sleep at night. Click one to startle it.
@@ -225,7 +225,9 @@ function rest(frog: Frog, mode: 'sit' | 'float') {
   frog.drowsy = random(0.5, 5)
 }
 
-const isNight = () => useTimeOfDay.getState().mode === 'night' && skyState.elev < 0
+// Judged by where the sun actually is (degrees above the horizon), so it works
+// for the time buttons and the orbiting sun alike.
+const isNight = () => skyState.elev < -3
 
 function updateFrog(frog: Frog, id: number, rig: Rig, dt: number, time: number, splash: Splash) {
   const { root, body, throat } = rig
