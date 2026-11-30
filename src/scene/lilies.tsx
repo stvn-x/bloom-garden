@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
-import { BRIDGE_INDEX, RIVER, distanceToRiver, riverSpot } from './river'
+import { BRIDGES, RIVER, distanceToRiver, riverSpot } from './river'
 
 // OWNER: Person B. Water lilies on the river. The pad list is shared with the
 // frogs, which land on pads and push them down.
@@ -27,14 +27,16 @@ function seededRandom(seed: number) {
   }
 }
 
-const bridge = RIVER[BRIDGE_INDEX]
-// The bridge's footprint: long across the river, narrow along it.
+// Each bridge's footprint: long across the river, narrow along it.
 export function clearOfBridge(x: number, z: number) {
-  const dx = x - bridge.x
-  const dz = z - bridge.z
-  const across = Math.abs(dx * bridge.nx + dz * bridge.nz)
-  const along = Math.abs(dx * bridge.nz - dz * bridge.nx)
-  return across > 2.9 || along > 1.15
+  return BRIDGES.every((index) => {
+    const bridge = RIVER[index]
+    const dx = x - bridge.x
+    const dz = z - bridge.z
+    const across = Math.abs(dx * bridge.nx + dz * bridge.nz)
+    const along = Math.abs(dx * bridge.nz - dz * bridge.nx)
+    return across > 2.9 || along > 1.15
+  })
 }
 
 function makePads(): Pad[] {

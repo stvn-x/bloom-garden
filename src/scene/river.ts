@@ -112,3 +112,20 @@ export function riverGeometry(extra: number, [first, last]: [number, number] = [
 
 // Where the footbridge crosses.
 export const BRIDGE_INDEX = nearestIndex(-1.4, 3.2)
+
+// Footbridges: the central one, plus two where the garden path crosses the river.
+export const BRIDGES = [BRIDGE_INDEX, nearestIndex(-2.8, 7.4), nearestIndex(4.9, -11)]
+
+// Placement of the bridge at a river sample. The two ends sit on the banks.
+export function bridgeFrame(index: number) {
+  const p = RIVER[index]
+  const shift = (p.left - p.right) / 2
+  const x = p.x + p.nx * shift
+  const z = p.z + p.nz * shift
+  const length = p.left + p.right + 1.8 // reaches past both banks
+  const end = (side: 1 | -1, beyond = 0): [number, number] => [
+    x + p.nx * side * (length / 2 + beyond),
+    z + p.nz * side * (length / 2 + beyond),
+  ]
+  return { x, z, nx: p.nx, nz: p.nz, length, angle: Math.atan2(-p.nz, p.nx), end }
+}
