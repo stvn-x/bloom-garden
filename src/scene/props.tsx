@@ -1,8 +1,11 @@
-// OWNER: Person A. Static props: trees, bridge, lotus, fountain base.
+import { useMemo } from 'react'
+import * as THREE from 'three'
+import { BRIDGE_INDEX, RIVER, nearestIndex, riverSpot } from './river'
+
+// OWNER: Person A. Static props: trees, bridge, fountain base.
 // Built from primitives so nothing can fail to load. Swap in CC0 GLTFs (Quaternius/Kenney)
 // later via useGLTF, keeping these as the fallback.
 
-const POND: [number, number, number] = [-2, 0, 4]
 const FOUNTAIN: [number, number, number] = [3, 0, -1]
 
 function Tree({ position, scale = 1, hue = '#3f7a35' }: { position: [number, number, number]; scale?: number; hue?: string }) {
@@ -28,54 +31,58 @@ function Tree({ position, scale = 1, hue = '#3f7a35' }: { position: [number, num
   )
 }
 
+// Arched footbridge across the river, square to the flow at the crossing point.
 function Bridge() {
-  // Arched footbridge spanning the pond along x, centered on the pond.
-  const planks = Array.from({ length: 9 }, (_, i) => i)
+  const { center, angle, length } = useMemo(() => {
+    const p = RIVER[BRIDGE_INDEX]
+    const shift = (p.left - p.right) / 2
+    return {
+      center: [p.x + p.nx * shift, 0, p.z + p.nz * shift] as [number, number, number],
+      angle: Math.atan2(-p.nz, p.nx), // turns local x to point across the river
+      length: p.left + p.right + 1.8, // reaches past both banks
+    }
+  }, [])
+
+  const rise = 0.7
+  const deckY = (t: number) => 0.1 + Math.sin(t * Math.PI) * rise
+  const planks = Math.ceil(length / 0.45)
+  const rail = useMemo(
+    () =>
+      new THREE.CatmullRomCurve3(
+        Array.from({ length: 13 }, (_, i) => {
+          const t = i / 12
+          return new THREE.Vector3((t - 0.5) * length, deckY(t) + 0.6, 0)
+        }),
+      ),
+    [length],
+  )
+
   return (
-    <group position={[POND[0], 0, POND[2]]}>
-      {planks.map((i) => {
-        const t = i / (planks.length - 1) // 0..1
-        const x = (t - 0.5) * 4.4
-        const y = 0.35 + Math.sin(t * Math.PI) * 0.45
-        const tilt = Math.cos(t * Math.PI) * 0.35
+    <group position={center} rotation={[0, angle, 0]}>
+      {Array.from({ length: planks }, (_, i) => {
+        const t = (i + 0.5) / planks
+        const tilt = Math.atan((Math.cos(t * Math.PI) * Math.PI * rise) / length)
         return (
-          <mesh key={i} position={[x, y, 0]} rotation={[0, 0, tilt]} castShadow receiveShadow>
-            <boxGeometry args={[0.55, 0.1, 1.2]} />
+          <mesh key={i} position={[(t - 0.5) * length, deckY(t), 0]} rotation={[0, 0, tilt]} castShadow receiveShadow>
+            <boxGeometry args={[length / planks + 0.07, 0.1, 1.2]} />
             <meshStandardMaterial color="#9b7446" roughness={0.9} />
           </mesh>
         )
       })}
       {[-0.62, 0.62].map((z) => (
-        <mesh key={z} position={[0, 0.95, z]} castShadow>
-          <boxGeometry args={[4.4, 0.06, 0.06]} />
-          <meshStandardMaterial color="#7d5a33" roughness={0.9} />
-        </mesh>
-      ))}
-      {[-2, -1, 0, 1, 2].flatMap((x) =>
-        [-0.62, 0.62].map((z) => (
-          <mesh key={`${x}${z}`} position={[x * 1, 0.62 + Math.sin(((x + 2.2) / 4.4) * Math.PI) * 0.4, z]} castShadow>
-            <boxGeometry args={[0.07, 0.6, 0.07]} />
+        <group key={z} position={[0, 0, z]}>
+          <mesh castShadow>
+            <tubeGeometry args={[rail, 32, 0.04, 6]} />
             <meshStandardMaterial color="#7d5a33" roughness={0.9} />
           </mesh>
-        )),
-      )}
-    </group>
-  )
-}
-
-function Lotus({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
-  return (
-    <group position={position} scale={scale}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} castShadow receiveShadow>
-        <circleGeometry args={[0.42, 20]} />
-        <meshStandardMaterial color="#3f8f3a" roughness={0.6} side={2} />
-      </mesh>
-      {Math.abs(position[0]) % 2 > 1 && (
-        <mesh position={[0, 0.1, 0]} castShadow>
-          <coneGeometry args={[0.14, 0.22, 8]} />
-          <meshStandardMaterial color="#f4a6c8" roughness={0.5} />
-        </mesh>
-      )}
+          {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+            <mesh key={t} position={[(t - 0.5) * length, deckY(t) + 0.3, 0]} castShadow>
+              <boxGeometry args={[0.08, 0.62, 0.08]} />
+              <meshStandardMaterial color="#7d5a33" roughness={0.9} />
+            </mesh>
+          ))}
+        </group>
+      ))}
     </group>
   )
 }
@@ -112,8 +119,12 @@ function Rock({ position, scale = 1 }: { position: [number, number, number]; sca
   )
 }
 
+// [near x, near z, position across the river (-1..1 is water), scale]
+const BANK_ROCKS: [number, number, number, number][] = [
+  [-1.5, 6.5, 1.3, 0.8], [-3, 1, -1.35, 0.6], [-2, -3.5, 1.3, 0.7], [-7, 11, -1.3, 0.9],
+]
+
 export function Props() {
-  const [px, , pz] = POND
   return (
     <group>
       <Tree position={[-8, 0, -5]} scale={1.3} />
@@ -123,16 +134,13 @@ export function Props() {
       <Tree position={[0, 0, -9]} scale={1.4} hue="#4a8a3a" />
 
       <Bridge />
-      <Lotus position={[px - 1.2, 0.06, pz + 1.3]} />
-      <Lotus position={[px + 1.4, 0.06, pz + 1.0]} scale={0.8} />
-      <Lotus position={[px + 0.5, 0.06, pz - 1.6]} scale={1.1} />
-      <Lotus position={[px - 1.6, 0.06, pz - 1.0]} scale={0.7} />
-
       <FountainBase />
 
-      <Rock position={[px + 3.2, 0.2, pz + 0.5]} scale={0.8} />
-      <Rock position={[px - 3.0, 0.15, pz - 0.8]} scale={0.6} />
       <Rock position={[5.5, 0.2, 2.5]} scale={1} />
+      {BANK_ROCKS.map(([x, z, side, scale], i) => {
+        const [rx, rz] = riverSpot(nearestIndex(x, z), side)
+        return <Rock key={i} position={[rx, 0.15, rz]} scale={scale} />
+      })}
     </group>
   )
 }

@@ -1,11 +1,11 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
+import { riverGeometry } from './river'
+import { groundHeight } from './terrain'
 
 // OWNER: Person A. Terrain.
 // Procedural tiled grass texture (no asset download -> can never fail to load).
 // Phase 2: swap for a Poly Haven grass texture set.
-
-const POND: [number, number, number] = [-2, 0, 4]
 
 function makeGrassTexture() {
   const size = 256
@@ -57,20 +57,14 @@ function makeGrassTexture() {
   return tex
 }
 
-// The world is a small planet: flat inside FLAT_RADIUS (everything is placed there), then it
-// curves away like the Earth so the horizon dips and the garden reads as rounded.
 const SIZE = 260
-const FLAT_RADIUS = 14
-const PLANET_RADIUS = 50
 
 function makeCurvedGround() {
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, 220, 220)
   geo.rotateX(-Math.PI / 2)
   const pos = geo.attributes.position
   for (let i = 0; i < pos.count; i++) {
-    const d = Math.hypot(pos.getX(i), pos.getZ(i))
-    const over = Math.max(0, d - FLAT_RADIUS)
-    pos.setY(i, -(over * over) / (2 * PLANET_RADIUS))
+    pos.setY(i, groundHeight(pos.getX(i), pos.getZ(i)))
   }
   geo.computeVertexNormals()
   return geo
@@ -79,6 +73,8 @@ function makeCurvedGround() {
 export function Ground() {
   const map = useMemo(makeGrassTexture, [])
   const geometry = useMemo(makeCurvedGround, [])
+  const bank = useMemo(() => riverGeometry(0.55), [])
+  const bed = useMemo(() => riverGeometry(0), [])
 
   return (
     <group>
@@ -86,13 +82,11 @@ export function Ground() {
         <meshStandardMaterial map={map} roughness={1} metalness={0} />
       </mesh>
 
-      {/* Pond bank: muddy ring + dark bed under the water plane (Person B's water sits above) */}
-      <mesh position={[POND[0], 0.004, POND[2]]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <circleGeometry args={[3.5, 48]} />
+      {/* River bank: muddy strip + dark bed under the water surface */}
+      <mesh geometry={bank} position={[0, 0.008, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <meshStandardMaterial color="#5b4a32" roughness={1} />
       </mesh>
-      <mesh position={[POND[0], 0.008, POND[2]]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <circleGeometry args={[3, 48]} />
+      <mesh geometry={bed} position={[0, 0.016, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <meshStandardMaterial color="#2c3b2a" roughness={0.9} />
       </mesh>
     </group>
