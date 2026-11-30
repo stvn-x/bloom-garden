@@ -1,32 +1,12 @@
+import { Trees } from './trees'
+
+
 // OWNER: Person A. Static props: trees, bridge, lotus, fountain base.
 // Built from primitives so nothing can fail to load. Swap in CC0 GLTFs (Quaternius/Kenney)
 // later via useGLTF, keeping these as the fallback.
 
 const POND: [number, number, number] = [-2, 0, 4]
 const FOUNTAIN: [number, number, number] = [3, 0, -1]
-
-function Tree({ position, scale = 1, hue = '#3f7a35' }: { position: [number, number, number]; scale?: number; hue?: string }) {
-  return (
-    <group position={position} scale={scale}>
-      <mesh position={[0, 1.1, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.18, 0.3, 2.2, 8]} />
-        <meshStandardMaterial color="#6b4a2b" roughness={1} />
-      </mesh>
-      <mesh position={[0, 2.8, 0]} castShadow>
-        <icosahedronGeometry args={[1.3, 1]} />
-        <meshStandardMaterial color={hue} roughness={0.9} flatShading />
-      </mesh>
-      <mesh position={[0.7, 2.3, 0.3]} castShadow>
-        <icosahedronGeometry args={[0.9, 1]} />
-        <meshStandardMaterial color={hue} roughness={0.9} flatShading />
-      </mesh>
-      <mesh position={[-0.6, 3.3, -0.3]} castShadow>
-        <icosahedronGeometry args={[0.85, 1]} />
-        <meshStandardMaterial color={hue} roughness={0.9} flatShading />
-      </mesh>
-    </group>
-  )
-}
 
 function Bridge() {
   // Arched footbridge spanning the pond along x, centered on the pond.
@@ -116,11 +96,9 @@ export function Props() {
   const [px, , pz] = POND
   return (
     <group>
-      <Tree position={[-8, 0, -5]} scale={1.3} />
-      <Tree position={[7, 0, -7]} scale={1.1} hue="#4a8a3a" />
-      <Tree position={[-6, 0, 8]} scale={1.0} hue="#376c30" />
-      <Tree position={[9, 0, 5]} scale={1.2} />
-      <Tree position={[0, 0, -9]} scale={1.4} hue="#4a8a3a" />
+      {/* natural oaks + pines with branches and perches (see trees.tsx) */}
+      <Trees />
+
 
       <Bridge />
       <Lotus position={[px - 1.2, 0.06, pz + 1.3]} />
