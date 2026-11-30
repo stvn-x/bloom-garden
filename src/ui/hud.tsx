@@ -5,6 +5,8 @@ import { MAX_PLANTS, useGarden } from '../state/store'
 const active: CSSProperties = { outline: '4px solid #ffe14d' }
 const scatter: CSSProperties = { background: 'linear-gradient(#c58bff, #8a4fe0)' }
 const clear: CSSProperties = { background: 'linear-gradient(#9aa7b8, #637083)' }
+// Stop short of the sky panel (bottom-right) and wrap onto more rows instead.
+const bar: CSSProperties = { flexWrap: 'wrap', maxWidth: 'max(320px, calc(100vw - 410px))' }
 const chip: CSSProperties = {
   alignSelf: 'center',
   padding: '6px 10px',
@@ -40,7 +42,7 @@ export function Hud() {
   }, [])
 
   return (
-    <div className="hud">
+    <div className="hud" style={bar}>
       {/* index.css styles and adds emoji to the first two buttons: keep this order */}
       <button
         aria-pressed={plantMode}
